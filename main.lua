@@ -766,6 +766,22 @@ function Library:CreateWindow(config)
 				end)
 			end
 			table.insert(popups, close)
+
+			local api = {}
+			function api:Set(v)
+				if state ~= (v == true) then
+					activeCount += v and 1 or -1
+				end
+				state = v == true
+				tween(glow, { BackgroundTransparency = state and theme().Glow or 1 }, 0.35)
+				call(o.Callback, state)
+			end
+			table.insert(redraws, function() glow.BackgroundTransparency = state and theme().Glow or 1 end)
+			function api:Get()
+				return state
+			end
+			connect(b.Activated, function() api:Set(not state) end)
+
 			connect(gear.Activated, function()
 				closePopup()
 				open = true
