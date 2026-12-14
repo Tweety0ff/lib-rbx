@@ -1,0 +1,103 @@
+# Документация NovaUI
+
+## Окно
+
+```lua
+local Window = Library:CreateWindow({
+    Title = "My Hub",
+    Author = "by me",
+    Icon = "layers",                 -- значок островка при сворачивании
+    Theme = "Dark",                  -- без этого поля берётся сохранённая тема
+    ToggleKey = Enum.KeyCode.RightShift,
+})
+```
+
+| Метод | Что делает |
+|---|---|
+| `Window:Tab({ Title, Icon })` | новая вкладка |
+| `Window:SettingsTab()` | готовая вкладка настроек, вызывать после создания островков |
+| `Window:Notify({ Title, Content, Duration, Icon })` | уведомление |
+| `Window:Destroy()` | выгрузить меню и выключить функции |
+| `Window.OnDestroy = function() end` | вызывается при выгрузке |
+
+Повторный запуск скрипта заменяет старое меню новым.
+
+## Элементы
+
+Одинаково работают на вкладке и в настройках модуля.
+
+```lua
+Tab:Section({ Title = "Player" })
+
+Tab:Button({ Title = "Reset", Desc = "описание", Icon = "rotate-ccw", Callback = function() end })
+
+local toggle = Tab:Toggle({ Title = "Fly", Value = false, Callback = function(on) end })
+toggle:Set(true)
+
+local slider = Tab:Slider({ Title = "Speed", Step = 1, Value = { Min = 0, Max = 100, Default = 50 }, Callback = function(v) end })
+slider:Set(70)
+slider:SetRange(0, 200)
+
+local dropdown = Tab:Dropdown({ Title = "Mode", Values = { "A", "B" }, Value = "A", Callback = function(v) end })
+dropdown:Show("B")                   -- меняет подпись без вызова Callback
+
+Tab:Input({ Title = "Name", Placeholder = "...", Callback = function(text) end })
+
+local picker = Tab:ColorPicker({ Title = "Color", Value = Color3.fromHex("#ff8800"), Callback = function(color) end })
+picker:Show(Color3.new(1, 1, 1))     -- меняет цвет без вызова Callback
+```
+
+## Модуль
+
+Нажатие по карточке включает функцию, стрелка открывает панель её настроек слева.
+
+```lua
+local Fly = Tab:Module({ Title = "Fly", Icon = "plane", Callback = function(on) end })
+Fly:Slider({ Title = "Speed", Value = { Min = 1, Max = 100, Default = 50 }, Callback = function(v) end })
+
+Fly:Set(true)
+print(Fly:Get())
+```
+
+Стрелка появляется, только если у модуля есть настройки.
+
+## Островки
+
+```lua
+local Small = Window:SmallIsland({ X = 12, Y = 64 })
+Small:Stat("FPS", function() return 60 end, "gauge")
+
+local Big = Window:BigIsland({ Title = "Game info", Icon = "crosshair", Width = 240 })
+local Boss = Big:Stat("Boss HP", nil, "heart")
+Boss:Set("500")
+Boss:Remove()
+
+Small:SetVisible(false)
+```
+
+Функция в `Stat` вызывается 4 раза в секунду. Островки можно перетаскивать.
+
+## Темы
+
+`Dark`, `Liquid Glass`, `Catppuccin`, `Tokyo Night`, `Dracula`, `Nord`, `Rose Pine`, `Custom`.
+
+| Метод | Что делает |
+|---|---|
+| `Window:SetTheme(name)` | переключить тему |
+| `Window:SetThemeColor(key, color)` | изменить цвет, тема становится `Custom` |
+| `Window:SaveTheme()` | сохранить в `NovaUI_theme.json` |
+| `Window:ResetTheme()` | удалить сохранённую и вернуть `Dark` |
+| `Window:SetTransparency(0..90)` | прозрачность, на Liquid Glass 30..70 |
+
+Ключи цветов: `Background`, `Text`, `Muted`, `Slider` (акцент), `Toggle`, `Dialog` (панели).
+
+## Уведомления
+
+```lua
+Window:SetNotifyPosition("Top Right")   -- Top Right, Top Left, Bottom Right, Bottom Left
+Window:SetNotifySound("Ping")           -- Ping, Click, Switch, Off
+```
+
+## Значки
+
+Любое имя из [lucide.dev/icons](https://lucide.dev/icons).
