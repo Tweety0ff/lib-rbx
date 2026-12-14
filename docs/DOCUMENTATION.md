@@ -26,7 +26,8 @@ local Window = Library:CreateWindow({
 Одинаково работают на вкладке и в настройках модуля.
 
 ```lua
-Tab:Section({ Title = "Player" })
+local section = Tab:Section({ Title = "Player", Open = true })  -- всё ниже входит в категорию
+section:SetOpen(false)
 
 Tab:Button({ Title = "Reset", Desc = "описание", Icon = "rotate-ccw", Callback = function() end })
 

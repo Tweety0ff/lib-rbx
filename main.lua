@@ -326,7 +326,8 @@ function Library:CreateWindow(config)
 
 	local popups = {}
 	local catcher = create("TextButton", {
-		Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 19, Visible = false,
+		Position = UDim2.fromOffset(0, 58), Size = UDim2.new(1, 0, 1, -58),
+		BackgroundTransparency = 1, Text = "", ZIndex = 19, Visible = false,
 	}, main)
 	local function closePopup(level)
 		local anyOpen = false
@@ -345,7 +346,7 @@ function Library:CreateWindow(config)
 		}, gui)
 		paint(panel, "BackgroundColor3", "Dialog")
 		corner(panel, 16)
-		outline(panel, 16, 0.82)
+		local border = outline(panel, 16, 0.82)
 		local panelScale = create("UIScale", {}, panel)
 		local sink = create("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 0 }, panel)
 		connect(sink.Activated, function() closePopup(level + 1) end)
@@ -377,9 +378,19 @@ function Library:CreateWindow(config)
 			end
 		end)
 
+		function item.follow()
+			if not item.open then return end
+			local at = edge.AbsolutePosition
+			if at ~= item.at then
+				item.at = at
+				panel.Position = geometry()
+			end
+		end
+
 		function item.close()
 			if not item.open then return end
 			item.open = false
+			tween(border, { Transparency = 1 }, 0.07)
 			if item.onToggle then item.onToggle(false) end
 			tween(panel, { GroupTransparency = 1, Position = panel.Position - UDim2.fromOffset(18, 0) }, 0.25)
 			task.delay(0.25, function()
@@ -395,6 +406,9 @@ function Library:CreateWindow(config)
 			holder.CanvasPosition = Vector2.zero
 			panelScale.Scale = scale.Scale
 			panel.Visible = true
+			border.Transparency = 1
+			tween(border, { Transparency = 0.82 }, 0.35)
+			item.at = edge.AbsolutePosition
 			local position, size = geometry()
 			panel.Size = size
 			panel.Position = position - UDim2.fromOffset(28, 0)
@@ -406,6 +420,10 @@ function Library:CreateWindow(config)
 		table.insert(popups, item)
 		return item
 	end
+
+	connect(RunService.RenderStepped, function()
+		for _, item in ipairs(popups) do item.follow() end
+	end)
 
 	local flags, flagOrder = {}, {}
 	local function register(o, path, get, set, late)
@@ -457,11 +475,12 @@ function Library:CreateWindow(config)
 
 		local function build(Target, container, cards, level, edge, path)
 		local order = 0
+		local target = container
 
 		local function card(o, rightSpace, extra)
 			order += 1
 			local head = o.Desc and 56 or 44
-			local c = squircle(container, 16, "White", 0.94, {
+			local c = squircle(target, 16, "White", 0.94, {
 				Size = UDim2.new(1, 0, 0, head + (extra or 0)), LayoutOrder = order, ClipsDescendants = true,
 			})
 			local s = create("UIScale", {}, c)
@@ -492,8 +511,75 @@ function Library:CreateWindow(config)
 		end
 
 		function Target:Section(o)
+			local open = o.Open ~= false
 			order += 1
-			text(container, o.Title, 17, { Size = UDim2.new(1, 0, 0, 28), LayoutOrder = order, Font = Enum.Font.BuilderSansBold })
+			local header = create("TextButton", {
+				Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, Text = "", LayoutOrder = order,
+			}, container)
+			text(header, o.Title, 17, { Size = UDim2.new(1, -30, 1, 0), Font = Enum.Font.BuilderSansBold })
+			local at = centered(16, UDim.new(1, -16), UDim.new(0.5, 0))
+			local down = icon(header, "chevron-down", 16, at, "Muted", "v")
+			local right = icon(header, "chevron-right", 16, at, "Muted", ">")
+
+			order += 1
+			local wrapper = create("Frame", {
+				Size = UDim2.new(1, 0, 0, 0), BackgroundTransparency = 1, ClipsDescendants = true, LayoutOrder = order,
+			}, container)
+			local body = create("Frame", {
+				Position = UDim2.fromOffset(1, 1), Size = UDim2.new(1, -2, 1, 0), BackgroundTransparency = 1,
+			}, wrapper)
+			local gap = 7
+			create("UIListLayout", { Padding = UDim.new(0, gap), SortOrder = Enum.SortOrder.LayoutOrder }, body)
+
+			local function height()
+				local total = 0
+				for _, child in ipairs(body:GetChildren()) do
+					if child:IsA("GuiObject") and child.Visible then
+						total += child.Size.Y.Offset + gap
+					end
+				end
+				return math.max(total - gap, 0) + 2
+			end
+			local animating = 0
+			local function follow()
+				if open and animating == 0 then
+					wrapper.Size = UDim2.new(1, 0, 0, height())
+				end
+			end
+			connect(body.ChildAdded, function(child)
+				if not child:IsA("GuiObject") then return end
+				connect(child:GetPropertyChangedSignal("Size"), follow)
+				follow()
+			end)
+			connect(body.ChildRemoved, follow)
+
+			local function setOpen(v, instant)
+				open = v
+				down.Visible, right.Visible = open, not open
+				animating += 1
+				local mine = animating
+				if open then wrapper.Visible = true end
+				local goal = UDim2.new(1, 0, 0, open and height() or 0)
+				if instant then
+					wrapper.Size = goal
+				else
+					tween(wrapper, { Size = goal }, 0.35)
+				end
+				task.delay(instant and 0 or 0.36, function()
+					if mine ~= animating then return end
+					animating = 0
+					if open then follow() else wrapper.Visible = false end
+				end)
+			end
+			connect(header.Activated, function() setOpen(not open) end)
+			setOpen(open, true)
+			target = body
+
+			local api = {}
+			function api:SetOpen(v)
+				setOpen(v == true)
+			end
+			return api
 		end
 
 		function Target:Button(o)
@@ -1092,6 +1178,8 @@ function Library:CreateWindow(config)
 		local mine = token
 		if v then
 			main.Visible = true
+			rim.Transparency = 1
+			tween(rim, { Transparency = theme().Rim }, 0.35)
 			scale.Scale = fitValue() * 0.82
 			tween(scale, { Scale = fitValue() }, 0.5, Enum.EasingStyle.Back)
 			tween(main, { GroupTransparency = 0 }, 0.3)
@@ -1100,6 +1188,7 @@ function Library:CreateWindow(config)
 				if mine == token then island.Visible = false end
 			end)
 		else
+			tween(rim, { Transparency = 1 }, 0.07)
 			tween(scale, { Scale = fitValue() * 0.82 }, 0.3, Enum.EasingStyle.Back, Enum.EasingDirection.In)
 			tween(main, { GroupTransparency = 1 }, 0.28)
 			task.delay(0.3, function()
