@@ -3,10 +3,38 @@ local Library = loadstring(game:HttpGet(BASE .. "main.lua"))()
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
 
 local Window = Library:CreateWindow({ Title = "Nova Hub", Author = "by Tweety0ff" })
 
-local LocalPlayer = Players.LocalPlayer
+local function character()
+	return LocalPlayer.Character
+end
+
+local function humanoid()
+	return character() and character():FindFirstChildOfClass("Humanoid")
+end
+
+local function rootPart()
+	return character() and character():FindFirstChild("HumanoidRootPart")
+end
+
+local function notify(title, content)
+	Window:Notify({ Title = title, Content = tostring(content) })
+end
+
+local function enemies()
+	local list = {}
+	for _, player in ipairs(Players:GetPlayers()) do
+		local model = player.Character
+		local body = model and model:FindFirstChildOfClass("Humanoid")
+		local enemy = player ~= LocalPlayer and (LocalPlayer.Team == nil or player.Team ~= LocalPlayer.Team)
+		if enemy and body and body.Health > 0 then
+			table.insert(list, player)
+		end
+	end
+	return list
+end
 
 local frames, fps, since = 0, 0, os.clock()
 local counter = RunService.RenderStepped:Connect(function()
@@ -18,27 +46,20 @@ local counter = RunService.RenderStepped:Connect(function()
 	end
 end)
 
-local function enemies()
-	local list = {}
-	for _, player in ipairs(Players:GetPlayers()) do
-		local character = player.Character
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		local enemy = player ~= LocalPlayer and (LocalPlayer.Team == nil or player.Team ~= LocalPlayer.Team)
-		if enemy and humanoid and humanoid.Health > 0 then
-			table.insert(list, player)
-		end
-	end
-	return list
-end
-
 local Small = Window:SmallIsland()
 Small:Stat("FPS", function() return fps end, "gauge")
 Small:Stat("Ping", function() return math.floor(LocalPlayer:GetNetworkPing() * 2000) .. " ms" end, "wifi")
+Small:Stat("Speed", function()
+	local root = rootPart()
+	if not root then return nil end
+	local v = root.AssemblyLinearVelocity
+	return math.floor(Vector3.new(v.X, 0, v.Z).Magnitude)
+end, "zap")
 
 local Big = Window:BigIsland({ Title = "Game info", Icon = "crosshair" })
 Big:Stat("Enemies left", function() return #enemies() end, "users")
 Big:Stat("Nearest", function()
-	local mine = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+	local mine = rootPart()
 	if not mine then return nil end
 	local name, best = nil, math.huge
 	for _, player in ipairs(enemies()) do
@@ -51,20 +72,15 @@ Big:Stat("Nearest", function()
 	return name and (name .. " " .. math.floor(best) .. "m")
 end, "map-pin")
 
-Window.OnDestroy = function()
-	counter:Disconnect()
-end
-
 local Main = Window:Tab({ Title = "Main", Icon = "house" })
-Main:Section({ Title = "Functions" })
+Main:Section({ Title = "Modules" })
 
-local Fov = 100
+local Fov, defaultFov = 100, workspace.CurrentCamera.FieldOfView
 local Zoom
 Zoom = Main:Module({
 	Title = "Custom FOV", Icon = "eye", Desc = "Click to enable, arrow for settings",
-	Callback = function(on) workspace.CurrentCamera.FieldOfView = on and Fov or 70 end,
+	Callback = function(on) workspace.CurrentCamera.FieldOfView = on and Fov or defaultFov end,
 })
-Zoom:Toggle({ Title = "Notify on change", Callback = function(on) print(on) end })
 Zoom:Slider({
 	Title = "Value", Value = { Min = 40, Max = 120, Default = Fov },
 	Callback = function(v)
@@ -72,12 +88,162 @@ Zoom:Slider({
 		if Zoom:Get() then workspace.CurrentCamera.FieldOfView = v end
 	end,
 })
+Zoom:Toggle({ Title = "Notify on change", Callback = function(on) notify("Notify on change", on) end })
+Zoom:Dropdown({
+	Title = "Preset", Values = { "70", "90", "120" }, Value = "90",
+	Callback = function(v) notify("Preset", v) end,
+})
+Zoom:Input({ Title = "Note", Placeholder = "text", Callback = function(v) notify("Note", v) end })
+Zoom:ColorPicker({ Title = "Color", Value = Color3.fromHex("#0091ff"), Callback = function() end })
+Zoom:Button({ Title = "Reset FOV", Callback = function() workspace.CurrentCamera.FieldOfView = defaultFov end })
 
-Main:Toggle({ Title = "Example toggle", Desc = "Put your function here", Callback = function(on) print(on) end })
-Main:Dropdown({ Title = "Mode", Values = { "Normal", "Fast", "Silent" }, Callback = function(v) print(v) end })
-Main:Input({ Title = "Text", Placeholder = "Type here", Callback = function(v) print(v) end })
-Main:Button({ Title = "Notify", Callback = function()
-	Window:Notify({ Title = "Nova Hub", Content = "Button pressed" })
+local Speed, defaultSpeed = 32, nil
+local Walk
+Walk = Main:Module({
+	Title = "WalkSpeed", Icon = "zap",
+	Callback = function(on)
+		local body = humanoid()
+		if not body then return end
+		if on then
+			defaultSpeed = body.WalkSpeed
+			body.WalkSpeed = Speed
+		elseif defaultSpeed then
+			body.WalkSpeed = defaultSpeed
+		end
+	end,
+})
+Walk:Slider({
+	Title = "Speed", Value = { Min = 16, Max = 100, Default = Speed },
+	Callback = function(v)
+		Speed = v
+		local body = humanoid()
+		if Walk:Get() and body then body.WalkSpeed = v end
+	end,
+})
+
+Main:Section({ Title = "Camera" })
+Main:Input({
+	Title = "Spectate", Icon = "search", Placeholder = "username",
+	Callback = function(query)
+		if query == "" then return end
+		local needle = string.lower(query)
+		for _, player in ipairs(Players:GetPlayers()) do
+			local found = string.find(string.lower(player.Name), needle, 1, true)
+				or string.find(string.lower(player.DisplayName), needle, 1, true)
+			local body = found and player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if body then
+				workspace.CurrentCamera.CameraSubject = body
+				notify("Spectate", player.DisplayName)
+				return
+			end
+		end
+		notify("Spectate", "Player not found")
+	end,
+})
+Main:Button({
+	Title = "Reset camera", Icon = "camera",
+	Callback = function()
+		if humanoid() then workspace.CurrentCamera.CameraSubject = humanoid() end
+	end,
+})
+
+local Test = Window:Tab({ Title = "Test", Icon = "flask-conical" })
+Test:Section({ Title = "Elements" })
+local toggle = Test:Toggle({ Title = "Toggle", Desc = "with description", Callback = function(on) notify("Toggle", on) end })
+local slider = Test:Slider({ Title = "Slider", Step = 5, Value = { Min = 0, Max = 100, Default = 25 }, Callback = function() end })
+local dropdown = Test:Dropdown({
+	Title = "Dropdown", Values = { "Normal", "Fast", "Silent" },
+	Callback = function(v) notify("Dropdown", v) end,
+})
+Test:Input({ Title = "Input", Placeholder = "Type here", Callback = function(v) if v ~= "" then notify("Input", v) end end })
+local picker = Test:ColorPicker({ Title = "Color picker", Value = Color3.fromHex("#ff8800"), Callback = function() end })
+
+Test:Section({ Title = "Change from code" })
+Test:Button({ Title = "Set all", Icon = "wand-sparkles", Callback = function()
+	toggle:Set(true)
+	slider:Set(75)
+	dropdown:Show("Silent")
+	picker:Show(Color3.fromHex("#22cc88"))
+	Zoom:Set(true)
 end })
 
-Window:SettingsTab()
+local custom
+Test:Button({ Title = "Add island stat", Icon = "plus", Callback = function()
+	if not custom then
+		custom = Big:Stat("Clicks", nil, "mouse-pointer-click")
+	end
+	custom:Set(os.date("%H:%M:%S"))
+end })
+Test:Button({ Title = "Remove island stat", Icon = "minus", Callback = function()
+	if custom then
+		custom:Remove()
+		custom = nil
+	end
+end })
+Test:Button({ Title = "Notification", Icon = "bell", Callback = function()
+	Window:Notify({ Title = "Nova Hub", Content = "Long notification test", Duration = 6, Icon = "star" })
+end })
+
+local Settings = Window:Tab({ Title = "Settings", Icon = "settings" })
+Settings:Section({ Title = "Appearance" })
+local themeList = Settings:Dropdown({
+	Title = "Theme", Icon = "palette", Values = Window:GetThemes(), Value = Window:GetTheme(),
+	Callback = function(name) Window:SetTheme(name) end,
+})
+local low, high = Window:GetTransparencyRange()
+local transparency = Settings:Slider({
+	Title = "Transparency", Icon = "blend",
+	Value = { Min = low, Max = high, Default = Window:GetTransparency() },
+	Callback = function(v) Window:SetTransparency(v) end,
+})
+
+Settings:Section({ Title = "Theme editor" })
+local labels = { Slider = "Accent", Dialog = "Panels", Muted = "Secondary text" }
+local pickers = {}
+for _, key in ipairs(Window:GetThemeKeys()) do
+	pickers[key] = Settings:ColorPicker({
+		Title = labels[key] or key, Value = Window:GetThemeColor(key),
+		Callback = function(value) Window:SetThemeColor(key, value) end,
+	})
+end
+Settings:Button({ Title = "Save theme", Icon = "save", Callback = function()
+	notify("Theme", Window:SaveTheme() and "Saved" or "writefile is not supported")
+end })
+Settings:Button({ Title = "Reset theme", Icon = "rotate-ccw", Callback = function() Window:ResetTheme() end })
+
+Window:OnThemeChanged(function(name)
+	themeList:Show(name)
+	local newLow, newHigh = Window:GetTransparencyRange()
+	transparency:SetRange(newLow, newHigh, Window:GetTransparency())
+	for key, item in pairs(pickers) do
+		item:Show(Window:GetThemeColor(key))
+	end
+end)
+
+Settings:Section({ Title = "Islands" })
+Settings:Toggle({ Title = "Small island", Value = true, Callback = function(on) Small:SetVisible(on) end })
+Settings:Toggle({ Title = "Big island", Value = true, Callback = function(on) Big:SetVisible(on) end })
+
+Settings:Section({ Title = "Notifications" })
+Settings:Dropdown({
+	Title = "Position", Icon = "layout-grid", Values = Window:GetNotifyPositions(), Value = "Top Right",
+	Callback = function(name)
+		Window:SetNotifyPosition(name)
+		notify("Position", name)
+	end,
+})
+Settings:Dropdown({
+	Title = "Sound", Icon = "volume-2", Values = { "Ping", "Click", "Switch", "Off" }, Value = "Ping",
+	Callback = function(name)
+		Window:SetNotifySound(name)
+		notify("Sound", name)
+	end,
+})
+
+Settings:Section({ Title = "Script" })
+Settings:Button({ Title = "Unload", Icon = "log-out", Callback = function() Window:Destroy() end })
+
+Window.OnDestroy = function()
+	counter:Disconnect()
+	if humanoid() then workspace.CurrentCamera.CameraSubject = humanoid() end
+end

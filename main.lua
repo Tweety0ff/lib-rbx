@@ -91,7 +91,7 @@ function Library:CreateWindow(config)
 	local cleanups = {}
 	local activeCount = 0
 	local hudBackgrounds, islands = {}, {}
-	local themeDropdown
+	local themeListeners = {}
 	local themeName = Themes[config.Theme] and config.Theme or saved and "Custom" or "Dark"
 	local bindings, redraws = {}, {}
 
@@ -897,6 +897,19 @@ function Library:CreateWindow(config)
 		rim.Transparency = theme().Rim
 		rimGradient.Enabled = theme().Glass
 		applyTransparency()
+		for _, listener in ipairs(themeListeners) do call(listener, themeName) end
+	end
+
+	function Window:GetTheme()
+		return themeName
+	end
+
+	function Window:GetThemeKeys()
+		return table.clone(THEME_KEYS)
+	end
+
+	function Window:OnThemeChanged(listener)
+		table.insert(themeListeners, listener)
 	end
 
 	function Window:SetTheme(name)
@@ -913,7 +926,6 @@ function Library:CreateWindow(config)
 		if themeName ~= "Custom" then
 			Themes.Custom = table.clone(theme())
 			themeName = "Custom"
-			if themeDropdown then themeDropdown:Show("Custom") end
 		end
 		Themes.Custom[key] = value
 		repaint(0)
@@ -933,69 +945,6 @@ function Library:CreateWindow(config)
 		if delfile and isfile and isfile(THEME_FILE) then delfile(THEME_FILE) end
 		Themes.Custom = table.clone(Themes.Dark)
 		Window:SetTheme("Dark")
-		if themeDropdown then themeDropdown:Show("Dark") end
-	end
-
-	function Window:SettingsTab()
-		local tab = Window:Tab({ Title = "Settings", Icon = "settings" })
-		local transparency
-		tab:Section({ Title = "Appearance" })
-		themeDropdown = tab:Dropdown({
-			Title = "Theme", Icon = "palette", Values = THEME_NAMES, Value = themeName,
-			Callback = function(name)
-				Window:SetTheme(name)
-				local low, high = Window:GetTransparencyRange()
-				transparency:SetRange(low, high, Window:GetTransparency())
-			end,
-		})
-		local low, high = Window:GetTransparencyRange()
-		transparency = tab:Slider({
-			Title = "Transparency", Icon = "blend",
-			Value = { Min = low, Max = high, Default = Window:GetTransparency() },
-			Callback = function(v) Window:SetTransparency(v) end,
-		})
-
-		tab:Section({ Title = "Theme editor" })
-		local labels = { Slider = "Accent", Dialog = "Panels", Muted = "Secondary text" }
-		for _, key in ipairs(THEME_KEYS) do
-			local picker = tab:ColorPicker({
-				Title = labels[key] or key, Value = theme()[key],
-				Callback = function(value) Window:SetThemeColor(key, value) end,
-			})
-			table.insert(redraws, function() picker:Show(theme()[key]) end)
-		end
-		tab:Button({ Title = "Save theme", Icon = "save", Callback = function()
-			local ok = Window:SaveTheme()
-			Window:Notify({ Title = "Theme", Content = ok and "Saved" or "writefile is not supported" })
-		end })
-		tab:Button({ Title = "Reset theme", Icon = "rotate-ccw", Callback = function() Window:ResetTheme() end })
-
-		if #islands > 0 then
-			tab:Section({ Title = "Islands" })
-			for _, item in ipairs(islands) do
-				tab:Toggle({ Title = item.name, Value = true, Callback = function(on) item.api:SetVisible(on) end })
-			end
-		end
-
-		tab:Section({ Title = "Notifications" })
-		tab:Dropdown({
-			Title = "Position", Icon = "layout-grid", Values = NOTIFY_POSITIONS, Value = "Top Right",
-			Callback = function(name)
-				Window:SetNotifyPosition(name)
-				Window:Notify({ Title = "Position", Content = name })
-			end,
-		})
-		tab:Dropdown({
-			Title = "Sound", Icon = "volume-2", Values = { "Ping", "Click", "Switch", "Off" }, Value = "Ping",
-			Callback = function(name)
-				Window:SetNotifySound(name)
-				Window:Notify({ Title = "Sound", Content = name })
-			end,
-		})
-
-		tab:Section({ Title = "Script" })
-		tab:Button({ Title = "Unload", Icon = "log-out", Callback = function() Window:Destroy() end })
-		return tab
 	end
 
 	local island = squircle(gui, 24, "Background", 0, {

@@ -16,8 +16,6 @@ local Window = Library:CreateWindow({ Title = "My Hub", Author = "by me" })
 
 local Main = Window:Tab({ Title = "Main", Icon = "house" })
 Main:Toggle({ Title = "Fly", Callback = function(on) print(on) end })
-
-Window:SettingsTab()
 ```
 
 Документация: [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md)
@@ -27,7 +25,7 @@ Window:SettingsTab()
 | Файл | Что это |
 |---|---|
 | `main.lua` | сама библиотека |
-| `example.lua` | пример со всеми основными элементами |
+| `example.lua` | тест всех функций и вкладка настроек |
 | `docs/` | документация |
 
 ## Благодарности

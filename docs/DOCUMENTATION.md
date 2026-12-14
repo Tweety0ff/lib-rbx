@@ -15,7 +15,6 @@ local Window = Library:CreateWindow({
 | Метод | Что делает |
 |---|---|
 | `Window:Tab({ Title, Icon })` | новая вкладка |
-| `Window:SettingsTab()` | готовая вкладка настроек, вызывать после создания островков |
 | `Window:Notify({ Title, Content, Duration, Icon })` | уведомление |
 | `Window:Destroy()` | выгрузить меню и выключить функции |
 | `Window.OnDestroy = function() end` | вызывается при выгрузке |
@@ -84,6 +83,9 @@ Small:SetVisible(false)
 | Метод | Что делает |
 |---|---|
 | `Window:SetTheme(name)` | переключить тему |
+| `Window:GetTheme()`, `Window:GetThemes()` | текущая тема и список тем |
+| `Window:GetThemeKeys()`, `Window:GetThemeColor(key)` | ключи цветов и цвет |
+| `Window:OnThemeChanged(function(name) end)` | вызывается при смене темы или цвета |
 | `Window:SetThemeColor(key, color)` | изменить цвет, тема становится `Custom` |
 | `Window:SaveTheme()` | сохранить в `NovaUI_theme.json` |
 | `Window:ResetTheme()` | удалить сохранённую и вернуть `Dark` |
@@ -101,3 +103,5 @@ Window:SetNotifySound("Ping")           -- Ping, Click, Switch, Off
 ## Значки
 
 Любое имя из [lucide.dev/icons](https://lucide.dev/icons).
+
+Вкладка настроек целиком расписана в [example.lua](../example.lua), её можно копировать и менять.
