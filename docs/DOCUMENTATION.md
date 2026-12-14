@@ -44,11 +44,16 @@ Tab:Input({ Title = "Name", Placeholder = "...", Callback = function(text) end }
 
 local picker = Tab:ColorPicker({ Title = "Color", Value = Color3.fromHex("#ff8800"), Callback = function(color) end })
 picker:Show(Color3.new(1, 1, 1))     -- меняет цвет без вызова Callback
+picker:Set(Color3.new(1, 0, 0))      -- меняет цвет и вызывает Callback
 ```
+
+Цвет выбирается в панели по нажатию на квадрат. Поле с hex рядом можно копировать и вставлять в него свой код.
+
+`input:Set(text)`, `dropdown:Set(value)` меняют значение и вызывают Callback, `dropdown:Refresh(values)` заменяет список.
 
 ## Модуль
 
-Нажатие по карточке включает функцию, стрелка открывает панель её настроек слева.
+Нажатие по карточке включает функцию, стрелка открывает панель её настроек справа.
 
 ```lua
 local Fly = Tab:Module({ Title = "Fly", Icon = "plane", Callback = function(on) end })
@@ -59,6 +64,28 @@ print(Fly:Get())
 ```
 
 Стрелка появляется, только если у модуля есть настройки.
+
+## Конфиги
+
+Значения `Toggle`, `Slider`, `Dropdown`, `Input`, `ColorPicker` и состояние `Module` сохраняются автоматически.
+
+```lua
+Tab:Toggle({ Title = "Fly", Flag = "fly", Callback = function(on) end })  -- свой ключ
+Tab:Input({ Title = "Name", Flag = false, Callback = function() end })    -- не сохранять
+```
+
+Без `Flag` ключ собирается из названий вкладки, модуля и элемента. Если переименовать элемент, старое значение не подхватится, поэтому для важных настроек задавай `Flag`.
+
+| Метод | Что делает |
+|---|---|
+| `Window:SaveConfig(name)` | сохранить |
+| `Window:LoadConfig(name)` | загрузить и вызвать Callback изменённых элементов |
+| `Window:DeleteConfig(name)` | удалить |
+| `Window:GetConfigs()` | список имён |
+| `Window:SetAutoload(name)` | запомнить конфиг для автозагрузки |
+| `Window:LoadAutoload()` | загрузить его, вызывать в конце скрипта |
+
+Файлы лежат в `NovaUI/<ConfigFolder или Title>/`. Нужна поддержка `writefile`, `readfile`, `isfile`, `makefolder`, `listfiles` в executor.
 
 ## Островки
 

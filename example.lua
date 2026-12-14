@@ -123,7 +123,7 @@ Walk:Slider({
 
 Main:Section({ Title = "Camera" })
 Main:Input({
-	Title = "Spectate", Icon = "search", Placeholder = "username",
+	Title = "Spectate", Icon = "search", Flag = false, Placeholder = "username",
 	Callback = function(query)
 		if query == "" then return end
 		local needle = string.lower(query)
@@ -187,12 +187,12 @@ end })
 local Settings = Window:Tab({ Title = "Settings", Icon = "settings" })
 Settings:Section({ Title = "Appearance" })
 local themeList = Settings:Dropdown({
-	Title = "Theme", Icon = "palette", Values = Window:GetThemes(), Value = Window:GetTheme(),
+	Title = "Theme", Icon = "palette", Flag = false, Values = Window:GetThemes(), Value = Window:GetTheme(),
 	Callback = function(name) Window:SetTheme(name) end,
 })
 local low, high = Window:GetTransparencyRange()
 local transparency = Settings:Slider({
-	Title = "Transparency", Icon = "blend",
+	Title = "Transparency", Icon = "blend", Flag = false,
 	Value = { Min = low, Max = high, Default = Window:GetTransparency() },
 	Callback = function(v) Window:SetTransparency(v) end,
 })
@@ -202,7 +202,7 @@ local labels = { Slider = "Accent", Dialog = "Panels", Muted = "Secondary text" 
 local pickers = {}
 for _, key in ipairs(Window:GetThemeKeys()) do
 	pickers[key] = Settings:ColorPicker({
-		Title = labels[key] or key, Value = Window:GetThemeColor(key),
+		Title = labels[key] or key, Flag = false, Value = Window:GetThemeColor(key),
 		Callback = function(value) Window:SetThemeColor(key, value) end,
 	})
 end
@@ -221,24 +221,55 @@ Window:OnThemeChanged(function(name)
 end)
 
 Settings:Section({ Title = "Islands" })
-Settings:Toggle({ Title = "Small island", Value = true, Callback = function(on) Small:SetVisible(on) end })
-Settings:Toggle({ Title = "Big island", Value = true, Callback = function(on) Big:SetVisible(on) end })
+Settings:Toggle({ Title = "Small island", Flag = "SmallIsland", Value = true, Callback = function(on) Small:SetVisible(on) end })
+Settings:Toggle({ Title = "Big island", Flag = "BigIsland", Value = true, Callback = function(on) Big:SetVisible(on) end })
 
 Settings:Section({ Title = "Notifications" })
 Settings:Dropdown({
-	Title = "Position", Icon = "layout-grid", Values = Window:GetNotifyPositions(), Value = "Top Right",
+	Title = "Position", Icon = "layout-grid", Flag = false, Values = Window:GetNotifyPositions(), Value = "Top Right",
 	Callback = function(name)
 		Window:SetNotifyPosition(name)
 		notify("Position", name)
 	end,
 })
 Settings:Dropdown({
-	Title = "Sound", Icon = "volume-2", Values = { "Ping", "Click", "Switch", "Off" }, Value = "Ping",
+	Title = "Sound", Icon = "volume-2", Flag = false, Values = { "Ping", "Click", "Switch", "Off" }, Value = "Ping",
 	Callback = function(name)
 		Window:SetNotifySound(name)
 		notify("Sound", name)
 	end,
 })
+
+Settings:Section({ Title = "Configs" })
+local configName = Settings:Input({ Title = "Config name", Flag = false, Placeholder = "default", Callback = function() end })
+local configList = Settings:Dropdown({ Title = "Saved configs", Flag = false, Values = Window:GetConfigs(), Callback = function() end })
+
+local function selectedName()
+	local typed = configName:Get()
+	return typed ~= "" and typed or configList:Get()
+end
+
+Settings:Button({ Title = "Save config", Icon = "save", Callback = function()
+	local name = selectedName()
+	if name == "-" then name = "default" end
+	local ok = Window:SaveConfig(name)
+	configList:Refresh(Window:GetConfigs())
+	notify("Config", ok and ("Saved: " .. name) or "Save failed")
+end })
+Settings:Button({ Title = "Load config", Icon = "folder-open", Callback = function()
+	local name = configList:Get()
+	notify("Config", Window:LoadConfig(name) and ("Loaded: " .. name) or "Nothing to load")
+end })
+Settings:Button({ Title = "Autoload selected", Icon = "repeat", Callback = function()
+	local name = configList:Get()
+	notify("Config", Window:SetAutoload(name) and ("Autoload: " .. name) or "Select a config")
+end })
+Settings:Button({ Title = "Delete config", Icon = "trash-2", Callback = function()
+	local name = configList:Get()
+	local ok = Window:DeleteConfig(name)
+	configList:Refresh(Window:GetConfigs())
+	notify("Config", ok and ("Deleted: " .. name) or "Nothing to delete")
+end })
 
 Settings:Section({ Title = "Script" })
 Settings:Button({ Title = "Unload", Icon = "log-out", Callback = function() Window:Destroy() end })
@@ -247,3 +278,5 @@ Window.OnDestroy = function()
 	counter:Disconnect()
 	if humanoid() then workspace.CurrentCamera.CameraSubject = humanoid() end
 end
+
+Window:LoadAutoload()

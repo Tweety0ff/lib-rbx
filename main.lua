@@ -328,11 +328,97 @@ function Library:CreateWindow(config)
 	local catcher = create("TextButton", {
 		Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 19, Visible = false,
 	}, main)
-	local function closePopup()
-		catcher.Visible = false
-		for _, close in ipairs(popups) do close() end
+	local function closePopup(level)
+		local anyOpen = false
+		for _, item in ipairs(popups) do
+			if item.level >= (level or 1) then item.close() end
+			anyOpen = anyOpen or item.open
+		end
+		catcher.Visible = anyOpen
 	end
-	connect(catcher.Activated, closePopup)
+	connect(catcher.Activated, function() closePopup(1) end)
+
+	local function popup(button, title, width, level, edge)
+		local item = { level = level, open = false }
+		local panel = create("CanvasGroup", {
+			Size = UDim2.fromOffset(width, 100), ZIndex = 20 + level, Visible = false, GroupTransparency = 1,
+		}, gui)
+		paint(panel, "BackgroundColor3", "Dialog")
+		corner(panel, 16)
+		outline(panel, 16, 0.82)
+		local panelScale = create("UIScale", {}, panel)
+		local sink = create("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 0 }, panel)
+		connect(sink.Activated, function() closePopup(level + 1) end)
+		text(panel, title, 14, {
+			Position = UDim2.fromOffset(14, 10), Size = UDim2.new(1, -28, 0, 18), Font = Enum.Font.BuilderSansBold,
+		})
+		local holder = create("ScrollingFrame", {
+			Position = UDim2.fromOffset(8, 34), Size = UDim2.new(1, -16, 1, -42), BackgroundTransparency = 1,
+			ScrollBarThickness = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		}, panel)
+		local layout = create("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, holder)
+		item.holder, item.frame = holder, panel
+
+		local function geometry()
+			local k = math.max(scale.Scale, 0.01)
+			local h = math.clamp(layout.AbsoluteContentSize.Y / math.max(panelScale.Scale, 0.01) + 44, 60, 320)
+			local view, origin = gui.AbsoluteSize, gui.AbsolutePosition
+			local x = edge.AbsolutePosition.X + edge.AbsoluteSize.X - origin.X + 8
+			if x + width * k > view.X - 8 then
+				x = math.max(button.AbsolutePosition.X - origin.X - width * k - 8, 8)
+			end
+			local y = math.clamp(button.AbsolutePosition.Y - origin.Y - 6, 8, math.max(view.Y - h * k - 8, 8))
+			return UDim2.fromOffset(x, y), UDim2.fromOffset(width, h)
+		end
+		connect(layout:GetPropertyChangedSignal("AbsoluteContentSize"), function()
+			if item.open then
+				local position, size = geometry()
+				tween(panel, { Position = position, Size = size }, 0.35)
+			end
+		end)
+
+		function item.close()
+			if not item.open then return end
+			item.open = false
+			if item.onToggle then item.onToggle(false) end
+			tween(panel, { GroupTransparency = 1, Position = panel.Position - UDim2.fromOffset(18, 0) }, 0.25)
+			task.delay(0.25, function()
+				if not item.open then panel.Visible = false end
+			end)
+		end
+
+		function item.show()
+			closePopup(level)
+			item.open = true
+			catcher.Visible = true
+			if item.onToggle then item.onToggle(true) end
+			holder.CanvasPosition = Vector2.zero
+			panelScale.Scale = scale.Scale
+			panel.Visible = true
+			local position, size = geometry()
+			panel.Size = size
+			panel.Position = position - UDim2.fromOffset(28, 0)
+			panelScale.Scale = scale.Scale * 0.95
+			tween(panel, { Position = position, GroupTransparency = 0 }, 0.45)
+			tween(panelScale, { Scale = scale.Scale }, 0.45)
+		end
+
+		table.insert(popups, item)
+		return item
+	end
+
+	local flags, flagOrder = {}, {}
+	local function register(o, path, get, set, late)
+		if o.Flag == false then return end
+		local key = o.Flag or (path .. "/" .. tostring(o.Title))
+		local base, n = key, 1
+		while flags[key] do
+			n += 1
+			key = base .. "#" .. n
+		end
+		flags[key] = { get = get, set = set, late = late }
+		table.insert(flagOrder, key)
+	end
 
 	local function select(tab)
 		if current == tab then return end
@@ -369,7 +455,7 @@ function Library:CreateWindow(config)
 		table.insert(tabs, entry)
 		connect(tabButton.Activated, function() select(entry) end)
 
-		local function build(Target, container, cards)
+		local function build(Target, container, cards, level, edge, path)
 		local order = 0
 
 		local function card(o, rightSpace, extra)
@@ -452,6 +538,9 @@ function Library:CreateWindow(config)
 			end
 			connect(hit(c, head, s).Activated, function() api:Set(not state) end)
 			table.insert(cleanups, function() if state then api:Set(false) end end)
+			register(o, path, function() return state end, function(v)
+				if (v == true) ~= state then api:Set(v == true) end
+			end, true)
 			draw(false)
 			if state then call(o.Callback, true) end
 			return api
@@ -503,15 +592,19 @@ function Library:CreateWindow(config)
 				min, max = newMin, newMax
 				set(v or value)
 			end
+			register(o, path, function() return value end, function(v)
+				if type(v) == "number" then set(v) end
+			end)
 			return api
 		end
 
 		function Target:Dropdown(o)
 			local open = false
-			local selected = o.Value or o.Values[1]
+			local values = o.Values or {}
+			local selected = o.Value or values[1] or "-"
 			local c, head, s = card(o, 140)
-			local down = icon(c, "chevron-down", 16, centered(16, UDim.new(1, -22), UDim.new(0, head / 2)), "Muted", "⌄")
-			local up = icon(c, "chevron-up", 16, centered(16, UDim.new(1, -22), UDim.new(0, head / 2)), "Muted", "⌃")
+			local down = icon(c, "chevron-down", 16, centered(16, UDim.new(1, -22), UDim.new(0, head / 2)), "Muted", "v")
+			local up = icon(c, "chevron-up", 16, centered(16, UDim.new(1, -22), UDim.new(0, head / 2)), "Muted", "^")
 			up.Visible = false
 			local label = text(c, selected, 14, {
 				AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -36, 0, 0), Size = UDim2.fromOffset(108, head),
@@ -520,9 +613,8 @@ function Library:CreateWindow(config)
 			local rows = {}
 			local function setOpen(v)
 				open = v
-				label.Text = selected
 				up.Visible, down.Visible = open, not open
-				tween(c, { Size = UDim2.new(1, 0, 0, open and head + #o.Values * 36 + 6 or head) }, 0.4)
+				tween(c, { Size = UDim2.new(1, 0, 0, open and head + #values * 36 + 6 or head) }, 0.4)
 				for i, row in ipairs(rows) do
 					if open then
 						row.Position = UDim2.fromOffset(40, head + (i - 1) * 36)
@@ -530,45 +622,80 @@ function Library:CreateWindow(config)
 					end
 				end
 			end
-			connect(hit(c, head, s).Activated, function() setOpen(not open) end)
-			for i, option in ipairs(o.Values) do
-				local row = squircle(c, 10, "White", 0.95, {
-					Position = UDim2.fromOffset(8, head + (i - 1) * 36), Size = UDim2.new(1, -16, 0, 32),
-				}, true)
-				text(row, option, 14, { Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -20, 1, 0) })
-				connect(row.MouseEnter, function() tween(row, { BackgroundTransparency = 0.86 }) end)
-				connect(row.MouseLeave, function() tween(row, { BackgroundTransparency = 0.95 }) end)
-				connect(row.Activated, function()
-					selected = option
-					setOpen(false)
-					call(o.Callback, option)
-				end)
-				table.insert(rows, row)
+			local function choose(option)
+				selected = option
+				label.Text = option
+				call(o.Callback, option)
 			end
+			local function fill()
+				for _, row in ipairs(rows) do row:Destroy() end
+				table.clear(rows)
+				for i, option in ipairs(values) do
+					local row = squircle(c, 10, "White", 0.95, {
+						Position = UDim2.fromOffset(8, head + (i - 1) * 36), Size = UDim2.new(1, -16, 0, 32),
+					}, true)
+					text(row, option, 14, { Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -20, 1, 0) })
+					connect(row.MouseEnter, function() tween(row, { BackgroundTransparency = 0.86 }) end)
+					connect(row.MouseLeave, function() tween(row, { BackgroundTransparency = 0.95 }) end)
+					connect(row.Activated, function()
+						setOpen(false)
+						choose(option)
+					end)
+					table.insert(rows, row)
+				end
+			end
+			fill()
+			connect(hit(c, head, s).Activated, function() setOpen(not open) end)
+
 			local api = {}
 			function api:Show(value)
 				selected = value
 				label.Text = value
 			end
+			function api:Set(value)
+				choose(value)
+			end
+			function api:Get()
+				return selected
+			end
+			function api:Refresh(newValues)
+				values = newValues
+				if not table.find(values, selected) then
+					selected = values[1] or "-"
+					label.Text = selected
+				end
+				fill()
+				setOpen(false)
+			end
+			register(o, path, function() return selected end, function(v)
+				if table.find(values, v) then choose(v) end
+			end)
 			return api
 		end
 
 		function Target:ColorPicker(o)
-			local open = false
 			local hue, sat, val = o.Value:ToHSV()
-			local c, head, s = card(o, 120)
-			local swatch = create("Frame", {
-				AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, (head - 24) / 2),
-				Size = UDim2.fromOffset(24, 24),
+			local c, head = card(o, 130)
+			local holder = squircle(c, 8, "White", 0.92, {
+				AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -48, 0, (head - 28) / 2), Size = UDim2.fromOffset(82, 28),
+			})
+			local box = create("TextBox", {
+				Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -16, 1, 0), BackgroundTransparency = 1,
+				Text = "", PlaceholderText = "#FFFFFF", TextSize = 13, Font = Enum.Font.Code,
+				ClearTextOnFocus = false, ClipsDescendants = true,
+			}, holder)
+			paint(box, "TextColor3", "Text")
+			paint(box, "PlaceholderColor3", "Muted")
+			local swatch = create("TextButton", {
+				AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, (head - 28) / 2),
+				Size = UDim2.fromOffset(28, 28), AutoButtonColor = false, Text = "",
 			}, c)
-			corner(swatch, 7)
-			outline(swatch, 7, 0.7)
-			local code = text(c, "", 13, {
-				AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -46, 0, 0), Size = UDim2.fromOffset(80, head),
-				TextXAlignment = Enum.TextXAlignment.Right,
-			}, "Muted")
+			corner(swatch, 8)
+			outline(swatch, 8, 0.7)
 
-			local square = create("Frame", { Position = UDim2.fromOffset(14, head + 4), Size = UDim2.new(1, -60, 0, 120) }, c)
+			local pop = popup(swatch, o.Title, 250, level, edge)
+			local area = create("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 152) }, pop.holder)
+			local square = create("Frame", { Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -46, 0, 140) }, area)
 			corner(square, 8)
 			local white = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE }, square)
 			corner(white, 8)
@@ -583,9 +710,9 @@ function Library:CreateWindow(config)
 			create("UIStroke", { Color = WHITE, Thickness = 2 }, cursor)
 
 			local bar = create("Frame", {
-				AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, head + 4),
-				Size = UDim2.fromOffset(22, 120), BackgroundColor3 = WHITE,
-			}, c)
+				AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -6, 0, 6),
+				Size = UDim2.fromOffset(22, 140), BackgroundColor3 = WHITE,
+			}, area)
 			corner(bar, 8)
 			local keys = {}
 			for i = 0, 6 do
@@ -598,29 +725,21 @@ function Library:CreateWindow(config)
 			corner(marker, 3)
 			create("UIStroke", { Color = Color3.new(0, 0, 0), Transparency = 0.5 }, marker)
 
-			local holder = squircle(c, 8, "White", 0.92, {
-				Position = UDim2.fromOffset(14, head + 132), Size = UDim2.fromOffset(120, 28),
-			})
-			local box = create("TextBox", {
-				Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -20, 1, 0), BackgroundTransparency = 1,
-				Text = "", PlaceholderText = "#FFFFFF", TextSize = 14, Font = Enum.Font.Code,
-				TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false,
-			}, holder)
-			paint(box, "TextColor3", "Text")
-			paint(box, "PlaceholderColor3", "Muted")
-
 			local function color()
 				return Color3.fromHSV(hue, sat, val)
 			end
 			local function render(keepText)
 				local value = color()
-				local name = "#" .. value:ToHex():upper()
 				swatch.BackgroundColor3 = value
 				square.BackgroundColor3 = Color3.fromHSV(hue, 1, 1)
 				cursor.Position = UDim2.fromScale(sat, 1 - val)
 				marker.Position = UDim2.fromScale(0.5, hue)
-				code.Text = name
-				if not keepText then box.Text = name end
+				if not keepText then box.Text = "#" .. value:ToHex():upper() end
+			end
+			local function assign(value, keepText)
+				hue, sat, val = value:ToHSV()
+				render(keepText)
+				call(o.Callback, value)
 			end
 			local function parse(value)
 				local digits = value:gsub("[%s#]", "")
@@ -633,47 +752,51 @@ function Library:CreateWindow(config)
 				return nil
 			end
 
-			local function pick(area, apply)
-				local hit_ = create("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 4 }, area)
+			local function pick(target, apply)
+				local press = create("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 4 }, target)
 				local function update(p)
 					apply(
-						math.clamp((p.X - area.AbsolutePosition.X) / math.max(area.AbsoluteSize.X, 1), 0, 1),
-						math.clamp((p.Y - area.AbsolutePosition.Y) / math.max(area.AbsoluteSize.Y, 1), 0, 1)
+						math.clamp((p.X - target.AbsolutePosition.X) / math.max(target.AbsoluteSize.X, 1), 0, 1),
+						math.clamp((p.Y - target.AbsolutePosition.Y) / math.max(target.AbsoluteSize.Y, 1), 0, 1)
 					)
 					render()
 					call(o.Callback, color())
 				end
-				drag(hit_, function(p)
-					container.ScrollingEnabled = false
+				drag(press, function(p)
+					pop.holder.ScrollingEnabled = false
 					update(p)
 				end, update, function()
-					container.ScrollingEnabled = true
+					pop.holder.ScrollingEnabled = true
 				end)
 			end
 			pick(square, function(x, y) sat, val = x, 1 - y end)
 			pick(bar, function(_, y) hue = math.min(y, 0.999) end)
 
+			connect(box.Focused, function()
+				task.defer(function()
+					box.SelectionStart = 1
+					box.CursorPosition = #box.Text + 1
+				end)
+			end)
 			connect(box:GetPropertyChangedSignal("Text"), function()
 				if not box:IsFocused() or #box.Text:gsub("[%s#]", "") ~= 6 then return end
 				local value = parse(box.Text)
-				if value then
-					hue, sat, val = value:ToHSV()
-					render(true)
-					call(o.Callback, value)
-				end
+				if value then assign(value, true) end
 			end)
 			connect(box.FocusLost, function()
 				local value = parse(box.Text)
-				if value then
-					hue, sat, val = value:ToHSV()
-					call(o.Callback, value)
+				if value and value:ToHex() ~= color():ToHex() then
+					assign(value)
+				else
+					render()
 				end
-				render()
 			end)
-
-			connect(hit(c, head, s).Activated, function()
-				open = not open
-				tween(c, { Size = UDim2.new(1, 0, 0, open and head + 170 or head) }, 0.45)
+			connect(swatch.Activated, function()
+				if pop.open then
+					closePopup(level)
+				else
+					pop.show()
+				end
 			end)
 			render()
 
@@ -683,6 +806,15 @@ function Library:CreateWindow(config)
 				hue, sat, val = value:ToHSV()
 				render()
 			end
+			function api:Set(value)
+				assign(value)
+			end
+			function api:Get()
+				return color()
+			end
+			register(o, path, function() return { color = color():ToHex() } end, function(v)
+				if type(v) == "table" and v.color then assign(hex(v.color)) end
+			end)
 			return api
 		end
 
@@ -703,10 +835,22 @@ function Library:CreateWindow(config)
 				tween(holder, { BackgroundTransparency = 0.92, Size = UDim2.fromOffset(150, 30) })
 				call(o.Callback, box.Text)
 			end)
+			local api = {}
+			function api:Set(value)
+				box.Text = tostring(value)
+				call(o.Callback, box.Text)
+			end
+			function api:Get()
+				return box.Text
+			end
+			register(o, path, function() return box.Text end, function(v)
+				if v ~= box.Text then api:Set(v) end
+			end)
+			return api
 		end
 
 		function Target:Module(o)
-			local state, open = false, false
+			local state = false
 			local c, head, s = card(o, 52)
 			local glow = squircle(c, 16, "Slider", 1, { Size = UDim2.new(1, 0, 0, head), ZIndex = 0 })
 			local b = hit(c, head, s)
@@ -714,58 +858,17 @@ function Library:CreateWindow(config)
 				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -29, 0, head / 2), Size = UDim2.fromOffset(34, 34),
 			}, true)
 			gear.Visible = false
-			local closed = icon(gear, "chevron-left", 18, centered(18, UDim.new(0.5, 0), UDim.new(0.5, 0)), "Text", "<")
-			local opened = icon(gear, "chevron-right", 18, centered(18, UDim.new(0.5, 0), UDim.new(0.5, 0)), "Text", ">")
+			local closed = icon(gear, "chevron-right", 18, centered(18, UDim.new(0.5, 0), UDim.new(0.5, 0)), "Text", ">")
+			local opened = icon(gear, "chevron-left", 18, centered(18, UDim.new(0.5, 0), UDim.new(0.5, 0)), "Text", "<")
 			opened.Visible = false
 
-			local panel = create("CanvasGroup", {
-				AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(270, 100), ZIndex = 20,
-				Visible = false, GroupTransparency = 1,
-			}, main)
-			paint(panel, "BackgroundColor3", "Dialog")
-			corner(panel, 16)
-			outline(panel, 16, 0.82)
-			local panelScale = create("UIScale", { Scale = 1 }, panel)
-			create("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 0 }, panel)
-			text(panel, o.Title, 14, {
-				Position = UDim2.fromOffset(14, 10), Size = UDim2.new(1, -28, 0, 18), Font = Enum.Font.BuilderSansBold,
-			})
-			local holder = create("ScrollingFrame", {
-				Position = UDim2.fromOffset(8, 34), Size = UDim2.new(1, -16, 1, -42), BackgroundTransparency = 1,
-				ScrollBarThickness = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
-			}, panel)
-			local layout = create("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, holder)
-			connect(holder.ChildAdded, function(child)
+			local pop = popup(gear, o.Title, 270, level, edge)
+			pop.onToggle = function(isOpen)
+				closed.Visible, opened.Visible = not isOpen, isOpen
+			end
+			connect(pop.holder.ChildAdded, function(child)
 				if child:IsA("GuiObject") then gear.Visible = true end
 			end)
-
-			local function geometry()
-				local k = math.max(scale.Scale, 0.01)
-				local content = layout.AbsoluteContentSize.Y / (k * math.max(panelScale.Scale, 0.01))
-				local h = math.clamp(content + 44, 60, 300)
-				local right = (gear.AbsolutePosition.X - main.AbsolutePosition.X) / k - 8
-				local top = (gear.AbsolutePosition.Y - main.AbsolutePosition.Y) / k - 6
-				local y = math.clamp(top, 8, math.max(H - h - 8, 8))
-				return UDim2.fromOffset(right, y), UDim2.fromOffset(270, h)
-			end
-			connect(layout:GetPropertyChangedSignal("AbsoluteContentSize"), function()
-				if open then
-					local position, size = geometry()
-					tween(panel, { Position = position, Size = size }, 0.35)
-				end
-			end)
-
-			local function close()
-				if not open then return end
-				open = false
-				closed.Visible, opened.Visible = true, false
-				tween(panel, { GroupTransparency = 1, Position = panel.Position + UDim2.fromOffset(18, 0) }, 0.25)
-				tween(panelScale, { Scale = 0.95 }, 0.25)
-				task.delay(0.25, function()
-					if not open then panel.Visible = false end
-				end)
-			end
-			table.insert(popups, close)
 
 			local api = {}
 			function api:Set(v)
@@ -783,27 +886,22 @@ function Library:CreateWindow(config)
 			connect(b.Activated, function() api:Set(not state) end)
 
 			connect(gear.Activated, function()
-				closePopup()
-				open = true
-				catcher.Visible = true
-				closed.Visible, opened.Visible = false, true
-				holder.CanvasPosition = Vector2.zero
-				panelScale.Scale = 1
-				panel.Visible = true
-				local position, size = geometry()
-				panel.Size = size
-				panel.Position = position + UDim2.fromOffset(28, 0)
-				panelScale.Scale = 0.95
-				tween(panel, { Position = position, GroupTransparency = 0 }, 0.45)
-				tween(panelScale, { Scale = 1 }, 0.45)
+				if pop.open then
+					closePopup(level)
+				else
+					pop.show()
+				end
 			end)
 			table.insert(cleanups, function() if state then api:Set(false) end end)
-			build(api, holder, {})
+			register(o, path, function() return state end, function(v)
+				if (v == true) ~= state then api:Set(v == true) end
+			end, true)
+			build(api, pop.holder, {}, level + 1, pop.frame, path .. "/" .. tostring(o.Title))
 			if o.Value then api:Set(true) end
 			return api
 		end
 	end
-	build(Tab, page, entry.cards)
+	build(Tab, page, entry.cards, 1, main, tostring(info.Title))
 
 		if #tabs == 1 then select(entry) end
 		return Tab
@@ -989,7 +1087,7 @@ function Library:CreateWindow(config)
 	local shown, token, destroyed = false, 0, false
 	local function setShown(v)
 		shown = v
-		closePopup()
+		closePopup(1)
 		token += 1
 		local mine = token
 		if v then
@@ -1199,6 +1297,82 @@ function Library:CreateWindow(config)
 			return handle(row, value, getter)
 		end
 		return api
+	end
+
+	local folderName = tostring(config.ConfigFolder or config.Title or "default"):gsub("[^%w%-_ ]", "")
+	local configFolder = "NovaUI/" .. folderName
+
+	local function ensureFolder()
+		if not makefolder then return end
+		for _, path in ipairs({ "NovaUI", configFolder }) do
+			if not (isfolder and isfolder(path)) then pcall(makefolder, path) end
+		end
+	end
+
+	local function configPath(name)
+		name = tostring(name or ""):gsub("[^%w%-_ ]", "")
+		if name == "" or name == "-" then return nil end
+		return configFolder .. "/" .. name .. ".json"
+	end
+
+	function Window:SaveConfig(name)
+		local path = configPath(name)
+		if not (path and writefile) then return false end
+		local data = {}
+		for _, key in ipairs(flagOrder) do
+			data[key] = flags[key].get()
+		end
+		ensureFolder()
+		return (pcall(writefile, path, HttpService:JSONEncode(data)))
+	end
+
+	function Window:LoadConfig(name)
+		local path = configPath(name)
+		if not (path and isfile and isfile(path)) then return false end
+		local ok, data = pcall(function() return HttpService:JSONDecode(readfile(path)) end)
+		if not ok or type(data) ~= "table" then return false end
+		for _, late in ipairs({ false, true }) do
+			for _, key in ipairs(flagOrder) do
+				local flag = flags[key]
+				if (flag.late == true) == late and data[key] ~= nil then
+					local applied, err = pcall(flag.set, data[key])
+					if not applied then warn("[NovaUI] " .. key .. ": " .. tostring(err)) end
+				end
+			end
+		end
+		return true
+	end
+
+	function Window:DeleteConfig(name)
+		local path = configPath(name)
+		if not (path and delfile and isfile and isfile(path)) then return false end
+		delfile(path)
+		return true
+	end
+
+	function Window:GetConfigs()
+		local names = {}
+		if listfiles and isfolder and isfolder(configFolder) then
+			for _, path in ipairs(listfiles(configFolder)) do
+				local name = path:match("([^/\\]+)%.json$")
+				if name then table.insert(names, name) end
+			end
+		end
+		table.sort(names)
+		return names
+	end
+
+	function Window:SetAutoload(name)
+		if not (configPath(name) and writefile) then return false end
+		ensureFolder()
+		return (pcall(writefile, configFolder .. "/autoload.txt", name))
+	end
+
+	function Window:LoadAutoload()
+		local path = configFolder .. "/autoload.txt"
+		if not (isfile and isfile(path)) then return nil end
+		local name = readfile(path)
+		return Window:LoadConfig(name) and name or nil
 	end
 
 	env.NovaUI = Window
