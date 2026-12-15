@@ -192,9 +192,21 @@ end })
 
 local Settings = Window:Tab({ Title = "Settings", Icon = "settings" })
 Settings:Section({ Title = "Appearance", Open = false })
-local themeList = Settings:Dropdown({
-	Title = "Theme", Icon = "palette", Flag = false, Values = Window:GetThemes(), Value = Window:GetTheme(),
-	Callback = function(name) Window:SetTheme(name) end,
+local DEFAULT_MARK = " (default)"
+local function themeLabels()
+	local list, default = {}, Window:GetDefaultTheme()
+	for _, name in ipairs(Window:GetThemes()) do
+		table.insert(list, name == default and name .. DEFAULT_MARK or name)
+	end
+	return list
+end
+local function themeLabel(name)
+	return name == Window:GetDefaultTheme() and name .. DEFAULT_MARK or name
+end
+local themeList
+themeList = Settings:Dropdown({
+	Title = "Theme", Icon = "palette", Flag = false, Values = themeLabels(), Value = themeLabel(Window:GetTheme()),
+	Callback = function(label) Window:SetTheme((label:gsub("%s*%(default%)$", ""))) end,
 })
 local low, high = Window:GetTransparencyRange()
 local transparency = Settings:Slider({
@@ -206,6 +218,10 @@ local transparency = Settings:Slider({
 Settings:Button({ Title = "Set default theme", Icon = "star", Callback = function()
 	local name = Window:GetTheme()
 	local ok = Window:SetDefaultTheme(name)
+	if ok then
+		themeList:Refresh(themeLabels())
+		themeList:Show(themeLabel(name))
+	end
 	notify("Theme", ok and ("Default: " .. name) or "writefile is not supported")
 end })
 
@@ -224,7 +240,7 @@ end })
 Settings:Button({ Title = "Reset theme", Icon = "rotate-ccw", Callback = function() Window:ResetTheme() end })
 
 Window:OnThemeChanged(function(name)
-	themeList:Show(name)
+	themeList:Show(themeLabel(name))
 	local newLow, newHigh = Window:GetTransparencyRange()
 	transparency:SetRange(newLow, newHigh, Window:GetTransparency())
 	for key, item in pairs(pickers) do

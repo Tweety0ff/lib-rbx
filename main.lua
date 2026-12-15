@@ -2473,8 +2473,8 @@ function Library:CreateWindow(config)
 			local up = icon(c, "chevron-up", 16, centered(16, UDim.new(1, -22), UDim.new(0, head / 2)), "Muted", "^")
 			up.Visible = false
 			local label = text(c, selected, 14, {
-				AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -36, 0, 0), Size = UDim2.fromOffset(108, head),
-				TextXAlignment = Enum.TextXAlignment.Right,
+				AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -36, 0, 0), Size = UDim2.fromOffset(150, head),
+				TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd,
 			}, "Muted")
 			local rows = {}
 			local function setOpen(v)
@@ -2978,7 +2978,9 @@ function Library:CreateWindow(config)
 
 	function Window:SetDefaultTheme(name)
 		if not (writefile and Themes[name]) then return false end
-		return (pcall(writefile, DEFAULT_THEME_FILE, name))
+		local ok = pcall(writefile, DEFAULT_THEME_FILE, name)
+		if ok then defaultTheme = name end
+		return ok
 	end
 
 	function Window:GetDefaultTheme()
