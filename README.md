@@ -1,34 +1,45 @@
 # NovaUI
 
-GUI-библиотека для Roblox executor: вкладки, модули с настройками, островки с информацией, уведомления, темы, редактор тем и конфиги.
+NovaUI is a graphical user interface (GUI) library for Roblox executors. It provides tabs, configurable modules, UI controls, information islands, notifications, themes, a theme editor, and configuration management.
 
-## Запуск примера
+## Run the example
+
+Execute the following Lua code in your Roblox executor:
 
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/Tweety0ff/lib-rbx/main/example.lua"))()
 ```
 
-## Подключение в своём скрипте
+The example demonstrates the library's features and includes a complete settings tab.
+
+## Use NovaUI in your own script
+
+Load the library, create a window, add a tab, and place UI elements inside it:
 
 ```lua
 local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/Tweety0ff/lib-rbx/main/main.lua"))()
 local Window = Library:CreateWindow({ Title = "My Hub", Author = "by me" })
 
 local Main = Window:Tab({ Title = "Main", Icon = "house" })
-Main:Toggle({ Title = "Fly", Callback = function(on) print(on) end })
+Main:Toggle({
+    Title = "Fly",
+    Callback = function(enabled)
+        print(enabled)
+    end,
+})
 ```
 
-Документация: [docs/DOCUMENTATION.md](docs/DOCUMENTATION.md)
+See the [full documentation](docs/DOCUMENTATION.md) for all available elements, options, methods, and examples.
 
-## Файлы
+## Repository structure
 
-| Файл | Что это |
+| File or directory | Description |
 |---|---|
-| `main.lua` | сама библиотека |
-| `example.lua` | тест всех функций и вкладка настроек |
-| `docs/` | документация |
+| `main.lua` | The NovaUI library implementation. Load this file to use the library in your script. |
+| `example.lua` | A runnable example that demonstrates the available features and provides a complete settings interface. |
+| `docs/` | Project documentation, including descriptions and usage examples for the public API. |
 
-## Благодарности
+## Acknowledgements
 
-- Оформление вдохновлено [WindUI](https://github.com/Footagesus/WindUI) (MIT, Footagesus), оттуда взята часть цветов.
-- Значки [Lucide](https://lucide.dev) загружаются через [Footagesus/Icons](https://github.com/Footagesus/Icons).
+- The visual design is inspired by [WindUI](https://github.com/Footagesus/WindUI) (MIT, by Footagesus); some colors were adapted from it.
+- Icons are based on [Lucide](https://lucide.dev) and are loaded from the [Footagesus/Icons](https://github.com/Footagesus/Icons) project.
