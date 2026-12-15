@@ -185,7 +185,7 @@ Test:Button({ Title = "Notification", Icon = "bell", Callback = function()
 end })
 
 local Settings = Window:Tab({ Title = "Settings", Icon = "settings" })
-Settings:Section({ Title = "Appearance" })
+Settings:Section({ Title = "Appearance", Open = false })
 local themeList = Settings:Dropdown({
 	Title = "Theme", Icon = "palette", Flag = false, Values = Window:GetThemes(), Value = Window:GetTheme(),
 	Callback = function(name) Window:SetTheme(name) end,
@@ -197,7 +197,13 @@ local transparency = Settings:Slider({
 	Callback = function(v) Window:SetTransparency(v) end,
 })
 
-Settings:Section({ Title = "Theme editor" })
+Settings:Button({ Title = "Set default theme", Icon = "star", Callback = function()
+	local name = Window:GetTheme()
+	local ok = Window:SetDefaultTheme(name)
+	notify("Theme", ok and ("Default: " .. name) or "writefile is not supported")
+end })
+
+Settings:Section({ Title = "Theme editor", Open = false })
 local labels = { Slider = "Accent", Dialog = "Panels", Muted = "Secondary text" }
 local pickers = {}
 for _, key in ipairs(Window:GetThemeKeys()) do
@@ -220,11 +226,11 @@ Window:OnThemeChanged(function(name)
 	end
 end)
 
-Settings:Section({ Title = "Islands" })
+Settings:Section({ Title = "Islands", Open = false })
 Settings:Toggle({ Title = "Small island", Flag = "SmallIsland", Value = true, Callback = function(on) Small:SetVisible(on) end })
 Settings:Toggle({ Title = "Big island", Flag = "BigIsland", Value = true, Callback = function(on) Big:SetVisible(on) end })
 
-Settings:Section({ Title = "Notifications" })
+Settings:Section({ Title = "Notifications", Open = false })
 Settings:Dropdown({
 	Title = "Position", Icon = "layout-grid", Flag = false, Values = Window:GetNotifyPositions(), Value = "Top Right",
 	Callback = function(name)
@@ -233,14 +239,14 @@ Settings:Dropdown({
 	end,
 })
 Settings:Dropdown({
-	Title = "Sound", Icon = "volume-2", Flag = false, Values = { "Ping", "Click", "Switch", "Off" }, Value = "Ping",
+	Title = "Sound", Icon = "volume-2", Flag = false, Values = Window:GetNotifySounds(), Value = "Ping",
 	Callback = function(name)
 		Window:SetNotifySound(name)
 		notify("Sound", name)
 	end,
 })
 
-Settings:Section({ Title = "Configs" })
+Settings:Section({ Title = "Configs", Open = false })
 local configName = Settings:Input({ Title = "Config name", Flag = false, Placeholder = "default", Callback = function() end })
 local configList = Settings:Dropdown({ Title = "Saved configs", Flag = false, Values = Window:GetConfigs(), Callback = function() end })
 
@@ -271,7 +277,12 @@ Settings:Button({ Title = "Delete config", Icon = "trash-2", Callback = function
 	notify("Config", ok and ("Deleted: " .. name) or "Nothing to delete")
 end })
 
-Settings:Section({ Title = "Script" })
+Settings:Slider({
+	Title = "Sound volume", Icon = "volume-1", Flag = false, Step = 5, Value = { Min = 0, Max = 100, Default = 50 },
+	Callback = function(v) Window:SetNotifyVolume(v / 100) end,
+})
+
+Settings:Section({ Title = "Script", Open = false })
 Settings:Button({ Title = "Unload", Icon = "log-out", Callback = function() Window:Destroy() end })
 
 Window.OnDestroy = function()

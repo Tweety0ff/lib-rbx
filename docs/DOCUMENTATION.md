@@ -102,7 +102,7 @@ Boss:Remove()
 Small:SetVisible(false)
 ```
 
-Функция в `Stat` вызывается 4 раза в секунду. Островки можно перетаскивать.
+Функция в `Stat` вызывается 4 раза в секунду. Островки можно перетаскивать. Панели модулей и палитры тоже двигаются за заголовок.
 
 ## Темы
 
@@ -115,6 +115,7 @@ Small:SetVisible(false)
 | `Window:GetThemeKeys()`, `Window:GetThemeColor(key)` | ключи цветов и цвет |
 | `Window:OnThemeChanged(function(name) end)` | вызывается при смене темы или цвета |
 | `Window:SetThemeColor(key, color)` | изменить цвет, тема становится `Custom` |
+| `Window:SetDefaultTheme(name)` | эта тема будет открываться при запуске, `Window:GetDefaultTheme()` вернёт её |
 | `Window:SaveTheme()` | сохранить в `NovaUI_theme.json` |
 | `Window:ResetTheme()` | удалить сохранённую и вернуть `Dark` |
 | `Window:SetTransparency(0..90)` | прозрачность, на Liquid Glass 30..70 |
@@ -125,11 +126,19 @@ Small:SetVisible(false)
 
 ```lua
 Window:SetNotifyPosition("Top Right")   -- Top Right, Top Left, Bottom Right, Bottom Left
-Window:SetNotifySound("Ping")           -- Ping, Click, Switch, Off
+Window:SetNotifySound("Ping")           -- Ping, Click, Switch, Button, Bass, Snap, Oof, Victory, Off
+Window:SetNotifySoundId(1234567890)     -- свой звук по asset id
+Window:SetNotifyVolume(0.5)             -- 0..2
+Window:GetNotifySounds()                -- встроенные + свои файлы + Off
+```
+
+**Свои звуки (например хитсаунд).** Положи файл `.mp3`, `.ogg` или `.wav` в папку `workspace/NovaUI/sounds/`. Его имя без расширения появится в списке `GetNotifySounds()` и работает в `SetNotifySound("hitsound")`. Нужны `listfiles` и `getcustomasset` в executor. Готовые звуки сторонних игр в библиотеку не включены, файл ты добавляешь сам.
+
+```lua
 ```
 
 ## Значки
 
-Любое имя из [lucide.dev/icons](https://lucide.dev/icons).
+Любое имя из [lucide.dev/icons](https://lucide.dev/icons). Все значки встроены в `main.lua`, ничего скачивать не нужно (asset id взяты из [Footagesus/Icons](https://github.com/Footagesus/Icons), MIT).
 
 Вкладка настроек целиком расписана в [example.lua](../example.lua), её можно копировать и менять.
