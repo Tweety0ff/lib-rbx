@@ -42,4 +42,4 @@ See the [full documentation](docs/DOCUMENTATION.md) for all available elements, 
 ## Acknowledgements
 
 - The visual design is inspired by [WindUI](https://github.com/Footagesus/WindUI) (MIT, by Footagesus); some colors were adapted from it.
-- Icons are based on [Lucide](https://lucide.dev) and are loaded from the [Footagesus/Icons](https://github.com/Footagesus/Icons) project.
+- Every [Lucide](https://lucide.dev) icon is available by name. The name-to-asset map lives in `icons/lucide.json` (data from [Footagesus/Icons](https://github.com/Footagesus/Icons), MIT), is downloaded once and cached in `<Folder>/icons.json`.

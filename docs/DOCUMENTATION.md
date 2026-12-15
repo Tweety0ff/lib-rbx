@@ -504,7 +504,18 @@ If the mouse is already free, NovaUI leaves it unchanged. If the game has locked
 
 Any icon name from the [Lucide icon library](https://lucide.dev/icons) can be used in the `Icon` option of supported elements.
 
-All icon mappings are embedded in `main.lua`, so no additional download is required at runtime. The asset IDs are sourced from [Footagesus/Icons](https://github.com/Footagesus/Icons) (MIT).
+The name-to-asset map is stored in `icons/lucide.json` (1700+ icons, data from [Footagesus/Icons](https://github.com/Footagesus/Icons), MIT), not in `main.lua`. On first run it is downloaded as plain JSON (no `loadstring`) and cached in `<Folder>/icons.json`; later runs read the cache. A small built-in set (`bell`, `x`, `layers`, chevrons, etc.) keeps the interface working offline.
+
+An `Icon` value may be:
+
+- a Lucide name: `"sword"`, `"lucide:sword"`, `"Sword"`;
+- an asset id: `123456789` or `"rbxassetid://123456789"`;
+- any `rbxasset://` / `https://` image path;
+- a name registered with `Window:AddIcon("logo", 123456789)` or `CustomIcons = { logo = 123456789 }`.
+
+`Window:HasIcon(name)` tells whether a value resolves. Unknown names fall back to plain text.
+
+CreateWindow options: `Icons = false` disables downloading, `IconsUrl = "..."` uses another JSON file (`{ "name": assetId }`).
 
 ## Complete example
 
