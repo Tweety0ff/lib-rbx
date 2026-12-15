@@ -9,6 +9,9 @@ local Window = Library:CreateWindow({
     Icon = "layers",                 -- значок островка при сворачивании
     Theme = "Dark",                  -- без этого поля берётся сохранённая тема
     ToggleKey = Enum.KeyCode.RightShift,
+    Folder = "MyScript",             -- корневая папка файлов и имя ScreenGui, по умолчанию "NovaUI"
+    AutoUnlockMouse = true,          -- открытое меню освобождает мышь, если игра её заблокировала
+    UISounds = true,                 -- звуки интерфейса
 })
 ```
 
@@ -86,7 +89,7 @@ Tab:Input({ Title = "Name", Flag = false, Callback = function() end })    -- н�
 | `Window:SetAutoload(name)` | запомнить конфиг для автозагрузки |
 | `Window:LoadAutoload()` | загрузить его, вызывать в конце скрипта |
 
-Файлы лежат в `NovaUI/<ConfigFolder или Title>/`. Нужна поддержка `writefile`, `readfile`, `isfile`, `makefolder`, `listfiles` в executor.
+Файлы лежат в `<Folder>/configs/` (по умолчанию `NovaUI/configs/`). Нужна поддержка `writefile`, `readfile`, `isfile`, `makefolder`, `listfiles` в executor.
 
 ## Островки
 
@@ -116,7 +119,7 @@ Small:SetVisible(false)
 | `Window:OnThemeChanged(function(name) end)` | вызывается при смене темы или цвета |
 | `Window:SetThemeColor(key, color)` | изменить цвет, тема становится `Custom` |
 | `Window:SetDefaultTheme(name)` | эта тема будет открываться при запуске, `Window:GetDefaultTheme()` вернёт её |
-| `Window:SaveTheme()` | сохранить в `NovaUI_theme.json` |
+| `Window:SaveTheme()` | сохранить в `<Folder>/theme.json` |
 | `Window:ResetTheme()` | удалить сохранённую и вернуть `Dark` |
 | `Window:SetTransparency(0..90)` | прозрачность, на Liquid Glass 30..70 |
 
@@ -132,10 +135,22 @@ Window:SetNotifyVolume(0.5)             -- 0..2
 Window:GetNotifySounds()                -- встроенные + свои файлы + Off
 ```
 
-**Свои звуки (например хитсаунд).** Положи файл `.mp3`, `.ogg` или `.wav` в папку `workspace/NovaUI/sounds/`. Его имя без расширения появится в списке `GetNotifySounds()` и работает в `SetNotifySound("hitsound")`. Нужны `listfiles` и `getcustomasset` в executor. Готовые звуки сторонних игр в библиотеку не включены, файл ты добавляешь сам.
+**Свои звуки (например хитсаунд).** Положи файл `.mp3`, `.ogg` или `.wav` в папку `workspace/<Folder>/sounds/` (по умолчанию `NovaUI/sounds/`, папка создаётся сама). Его имя без расширения появится в списке `GetNotifySounds()` и работает в `SetNotifySound("hitsound")`. Нужны `listfiles` и `getcustomasset` в executor. Готовые звуки сторонних игр в библиотеку не включены, файл ты добавляешь сам.
 
 ```lua
 ```
+
+## Звуки интерфейса и мышь
+
+Открытие и сворачивание, вкладки, переключатели, кнопки, списки и панели озвучены.
+
+```lua
+Window:SetUISounds(false)          -- выключить звуки интерфейса
+Window:SetUIVolume(0.5)            -- 0..1
+Window:SetAutoUnlockMouse(false)   -- не трогать блокировку мыши
+```
+
+Если мышь уже свободна, меню её не трогает. Если игра её заблокировала (shift lock, первое лицо), мышь освобождается на время, пока меню открыто, и возвращается при сворачивании.
 
 ## Значки
 

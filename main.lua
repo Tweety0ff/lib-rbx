@@ -1733,13 +1733,19 @@ local NOTIFY_SOUNDS = {
 	Oof = "rbxasset://sounds/uuhhh.mp3",
 	Victory = "rbxasset://sounds/victory.wav",
 }
+local UI_SOUNDS = {
+	Open = { "rbxasset://sounds/switch.wav", 1.25, 0.6 },
+	Close = { "rbxasset://sounds/switch.wav", 0.8, 0.6 },
+	Click = { "rbxasset://sounds/button.wav", 1, 0.5 },
+	On = { "rbxasset://sounds/clickfast.wav", 1.3, 0.5 },
+	Off = { "rbxasset://sounds/clickfast.wav", 0.8, 0.5 },
+	Tab = { "rbxasset://sounds/clickfast.wav", 1, 0.35 },
+	Panel = { "rbxasset://sounds/button.wav", 1.4, 0.4 },
+}
 local BUILTIN_SOUND_ORDER = { "Ping", "Click", "Switch", "Button", "Bass", "Snap", "Oof", "Victory" }
-local SOUND_FOLDER = "NovaUI/sounds"
 local TweenService = game:GetService("TweenService")
 
 local hex = Color3.fromHex
-local THEME_FILE = "NovaUI_theme.json"
-local DEFAULT_THEME_FILE = "NovaUI_default_theme.txt"
 local THEME_KEYS = { "Background", "Text", "Muted", "Slider", "Toggle", "Dialog" }
 local THEME_NAMES = { "Dark", "Liquid Glass", "Catppuccin", "Tokyo Night", "Dracula", "Nord", "Rose Pine", "Custom" }
 
@@ -1787,9 +1793,16 @@ local Library = {}
 function Library:CreateWindow(config)
 	config = config or {}
 	local env = typeof(getgenv) == "function" and getgenv() or _G
-	if env.NovaUI then
-		pcall(function() env.NovaUI:Destroy(true) end)
-		env.NovaUI = nil
+	local root = tostring(config.Folder or "NovaUI"):gsub("[^%w%-_ ]", "")
+	if root == "" then root = "NovaUI" end
+	local envKey = "NovaWindow_" .. root
+	local THEME_FILE = root .. "/theme.json"
+	local DEFAULT_THEME_FILE = root .. "/default_theme.txt"
+	local SOUND_FOLDER = root .. "/sounds"
+	local configFolder = root .. "/configs"
+	if env[envKey] then
+		pcall(function() env[envKey]:Destroy(true) end)
+		env[envKey] = nil
 	end
 
 	local saved = false
@@ -1896,6 +1909,29 @@ function Library:CreateWindow(config)
 		}
 	end
 
+	local uiSoundsOn, uiVolume = config.UISounds ~= false, 0.5
+	local uiSounds = {}
+	local function playUI(kind)
+		if not uiSoundsOn then return end
+		local def = UI_SOUNDS[kind]
+		if not def then return end
+		local snd = uiSounds[kind]
+		if not snd then
+			snd = create("Sound", { Name = root .. "UI" .. kind, SoundId = def[1], PlaybackSpeed = def[2] }, SoundService)
+			uiSounds[kind] = snd
+		end
+		snd.Volume = def[3] * uiVolume * 2
+		SoundService:PlayLocalSound(snd)
+	end
+
+	function Window:SetUISounds(on)
+		uiSoundsOn = on == true
+	end
+
+	function Window:SetUIVolume(volume)
+		uiVolume = math.clamp(volume, 0, 1)
+	end
+
 	local function drag(handle, start, move, stop)
 		local active, origin
 		connect(handle.InputBegan, function(i)
@@ -1917,10 +1953,10 @@ function Library:CreateWindow(config)
 
 	local parent = typeof(gethui) == "function" and gethui()
 		or Players.LocalPlayer:WaitForChild("PlayerGui")
-	local old = parent:FindFirstChild("NovaUI")
+	local old = parent:FindFirstChild(root)
 	if old then old:Destroy() end
 	local gui = create("ScreenGui", {
-		Name = "NovaUI", ResetOnSpawn = false, IgnoreGuiInset = true,
+		Name = root, ResetOnSpawn = false, IgnoreGuiInset = true,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 999,
 	}, parent)
 
@@ -2205,7 +2241,10 @@ function Library:CreateWindow(config)
 		})
 		local entry = { page = page, button = tabButton, label = tabLabel, cards = {}, x = labelX }
 		table.insert(tabs, entry)
-		connect(tabButton.Activated, function() select(entry) end)
+		connect(tabButton.Activated, function()
+			playUI("Tab")
+			select(entry)
+		end)
 
 		local function build(Target, container, cards, level, edge, path)
 		local order = 0
@@ -2305,7 +2344,10 @@ function Library:CreateWindow(config)
 					if open then follow() else wrapper.Visible = false end
 				end)
 			end
-			connect(header.Activated, function() setOpen(not open) end)
+			connect(header.Activated, function()
+				playUI("Click")
+				setOpen(not open)
+			end)
 			setOpen(open, true)
 			target = body
 
@@ -2325,6 +2367,7 @@ function Library:CreateWindow(config)
 			connect(b.MouseEnter, function() tween(arrow, { Position = UDim2.new(1, -9, 0.5, 0) }) end)
 			connect(b.MouseLeave, function() tween(arrow, { Position = UDim2.new(1, -14, 0.5, 0) }) end)
 			connect(b.Activated, function()
+				playUI("Click")
 				c.BackgroundTransparency = 0.75
 				tween(c, { BackgroundTransparency = 0.94 }, 0.5)
 				call(o.Callback)
@@ -2356,7 +2399,10 @@ function Library:CreateWindow(config)
 				draw(true)
 				call(o.Callback, state)
 			end
-			connect(hit(c, head, s).Activated, function() api:Set(not state) end)
+			connect(hit(c, head, s).Activated, function()
+				playUI(state and "Off" or "On")
+				api:Set(not state)
+			end)
 			table.insert(cleanups, function() if state then api:Set(false) end end)
 			register(o, path, function() return state end, function(v)
 				if (v == true) ~= state then api:Set(v == true) end
@@ -2458,6 +2504,7 @@ function Library:CreateWindow(config)
 					connect(row.MouseEnter, function() tween(row, { BackgroundTransparency = 0.86 }) end)
 					connect(row.MouseLeave, function() tween(row, { BackgroundTransparency = 0.95 }) end)
 					connect(row.Activated, function()
+						playUI("Click")
 						setOpen(false)
 						choose(option)
 					end)
@@ -2465,7 +2512,10 @@ function Library:CreateWindow(config)
 				end
 			end
 			fill()
-			connect(hit(c, head, s).Activated, function() setOpen(not open) end)
+			connect(hit(c, head, s).Activated, function()
+				playUI("Panel")
+				setOpen(not open)
+			end)
 
 			local api = {}
 			function api:Show(value)
@@ -2612,6 +2662,7 @@ function Library:CreateWindow(config)
 				end
 			end)
 			connect(swatch.Activated, function()
+				playUI("Panel")
 				if pop.open then
 					closePopup(level)
 				else
@@ -2703,9 +2754,13 @@ function Library:CreateWindow(config)
 			function api:Get()
 				return state
 			end
-			connect(b.Activated, function() api:Set(not state) end)
+			connect(b.Activated, function()
+				playUI(state and "Off" or "On")
+				api:Set(not state)
+			end)
 
 			connect(gear.Activated, function()
+				playUI("Panel")
 				if pop.open then
 					closePopup(level)
 				else
@@ -2730,7 +2785,7 @@ function Library:CreateWindow(config)
 	local notes = create("Frame", { Size = UDim2.new(0, 280, 1, -40), BackgroundTransparency = 1 }, gui)
 	local noteList = create("UIListLayout", { Padding = UDim.new(0, 8) }, notes)
 	local side_x = 1
-	local sound = create("Sound", { Name = "NovaUISound", SoundId = NOTIFY_SOUNDS.Ping, Volume = 0.5 }, SoundService)
+	local sound = create("Sound", { Name = root .. "Sound", SoundId = NOTIFY_SOUNDS.Ping, Volume = 0.5 }, SoundService)
 	local soundEnabled = true
 
 	function Window:GetNotifyPositions()
@@ -2960,9 +3015,54 @@ function Library:CreateWindow(config)
 	connect(island.MouseLeave, function() tween(island, { Size = UDim2.fromOffset(220, 48) }, 0.3) end)
 
 	local shown, token, destroyed = false, 0, false
-	local function setShown(v)
+	local autoUnlock = config.AutoUnlockMouse ~= false
+	local modal = create("TextButton", {
+		Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1, Text = "", Modal = false,
+	}, gui)
+	local lockedBefore = nil
+	local function applyMouse(v)
+		if v then
+			if autoUnlock then
+				if UIS.MouseBehavior ~= Enum.MouseBehavior.Default then
+					lockedBefore = UIS.MouseBehavior
+					modal.Modal = true
+				else
+					lockedBefore = nil
+				end
+			end
+		else
+			modal.Modal = false
+			if lockedBefore then
+				local restore = lockedBefore
+				lockedBefore = nil
+				task.defer(function()
+					if UIS.MouseBehavior == Enum.MouseBehavior.Default then UIS.MouseBehavior = restore end
+				end)
+			end
+		end
+	end
+	connect(RunService.RenderStepped, function()
+		if lockedBefore and shown and UIS.MouseBehavior ~= Enum.MouseBehavior.Default then
+			UIS.MouseBehavior = Enum.MouseBehavior.Default
+		end
+	end)
+
+	function Window:SetAutoUnlockMouse(on)
+		autoUnlock = on == true
+		if not autoUnlock then
+			modal.Modal = false
+			lockedBefore = nil
+		elseif shown then
+			applyMouse(true)
+		end
+	end
+
+	local function setShown(v, quiet)
+		if v == shown and quiet == nil and token > 0 then return end
 		shown = v
 		closePopup(1)
+		if not quiet then playUI(v and "Open" or "Close") end
+		applyMouse(v)
 		token += 1
 		local mine = token
 		if v then
@@ -3018,10 +3118,11 @@ function Library:CreateWindow(config)
 		destroyed = true
 		for _, off in ipairs(cleanups) do off() end
 		if Window.OnDestroy then Window.OnDestroy() end
-		if env.NovaUI == Window then env.NovaUI = nil end
+		if env[envKey] == Window then env[envKey] = nil end
 		local function finish()
 			for _, c in ipairs(connections) do c:Disconnect() end
 			sound:Destroy()
+			for _, snd in pairs(uiSounds) do snd:Destroy() end
 			gui:Destroy()
 		end
 		if instant then
@@ -3177,12 +3278,9 @@ function Library:CreateWindow(config)
 		return api
 	end
 
-	local folderName = tostring(config.ConfigFolder or config.Title or "default"):gsub("[^%w%-_ ]", "")
-	local configFolder = "NovaUI/" .. folderName
-
 	local function ensureFolder()
 		if not makefolder then return end
-		for _, path in ipairs({ "NovaUI", configFolder }) do
+		for _, path in ipairs({ root, configFolder, SOUND_FOLDER }) do
 			if not (isfolder and isfolder(path)) then pcall(makefolder, path) end
 		end
 	end
@@ -3214,7 +3312,7 @@ function Library:CreateWindow(config)
 				local flag = flags[key]
 				if (flag.late == true) == late and data[key] ~= nil then
 					local applied, err = pcall(flag.set, data[key])
-					if not applied then warn("[NovaUI] " .. key .. ": " .. tostring(err)) end
+					if not applied then warn("[" .. root .. "] " .. key .. ": " .. tostring(err)) end
 				end
 			end
 		end
@@ -3253,8 +3351,9 @@ function Library:CreateWindow(config)
 		return Window:LoadConfig(name) and name or nil
 	end
 
-	env.NovaUI = Window
-	setShown(true)
+	ensureFolder()
+	env[envKey] = Window
+	setShown(true, true)
 	return Window
 end
 

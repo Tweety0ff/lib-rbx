@@ -5,7 +5,13 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local LocalPlayer = Players.LocalPlayer
 
-local Window = Library:CreateWindow({ Title = "Nova Hub", Author = "by Tweety0ff" })
+local Window = Library:CreateWindow({
+	Title = "Nova Hub",
+	Author = "by Tweety0ff",
+	Folder = "NovaUI",
+	AutoUnlockMouse = true,
+	UISounds = true,
+})
 
 local function character()
 	return LocalPlayer.Character
@@ -244,6 +250,20 @@ Settings:Dropdown({
 		Window:SetNotifySound(name)
 		notify("Sound", name)
 	end,
+})
+
+Settings:Section({ Title = "Interface", Open = false })
+Settings:Toggle({
+	Title = "UI sounds", Icon = "volume-2", Flag = "UISounds", Value = true,
+	Callback = function(on) Window:SetUISounds(on) end,
+})
+Settings:Slider({
+	Title = "UI sound volume", Icon = "volume-1", Flag = "UIVolume", Step = 5, Value = { Min = 0, Max = 100, Default = 50 },
+	Callback = function(v) Window:SetUIVolume(v / 100) end,
+})
+Settings:Toggle({
+	Title = "Auto unlock mouse", Icon = "mouse-pointer-2", Flag = "AutoUnlock", Value = true,
+	Callback = function(on) Window:SetAutoUnlockMouse(on) end,
 })
 
 Settings:Section({ Title = "Configs", Open = false })
