@@ -1516,9 +1516,8 @@ function Library:CreateWindow(config)
 		mover.snap(Vector2.new(x, y))
 		local from
 		drag(box, function()
-			from = shown and mover.get() or nil
+			from = mover.get()
 		end, function(_, d)
-			if not from then return end
 			local view = gui.AbsoluteSize
 			mover.to(Vector2.new(
 				math.clamp(from.X + d.X, 4, math.max(view.X - box.AbsoluteSize.X - 4, 4)),
