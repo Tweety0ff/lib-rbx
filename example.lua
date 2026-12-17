@@ -84,7 +84,7 @@ Main:Section({ Title = "Modules" })
 local Fov, defaultFov = 100, workspace.CurrentCamera.FieldOfView
 local Zoom
 Zoom = Main:Module({
-	Title = "Custom FOV", Icon = "eye", Desc = "Click to enable, arrow for settings",
+	Title = "Custom FOV", Icon = "eye", Desc = "Click to enable, arrow for settings", Keybind = Enum.KeyCode.F,
 	Callback = function(on) workspace.CurrentCamera.FieldOfView = on and Fov or defaultFov end,
 })
 Zoom:Slider({
@@ -106,7 +106,7 @@ Zoom:Button({ Title = "Reset FOV", Callback = function() workspace.CurrentCamera
 local Speed, defaultSpeed = 32, nil
 local Walk
 Walk = Main:Module({
-	Title = "WalkSpeed", Icon = "zap",
+	Title = "WalkSpeed", Icon = "zap", Keybind = Enum.KeyCode.X, KeybindMode = "Hold",
 	Callback = function(on)
 		local body = humanoid()
 		if not body then return end
@@ -153,6 +153,20 @@ Main:Button({
 	end,
 })
 
+Main:Section({ Title = "Keybinds" })
+Main:Keybind({
+	Title = "Notify key", Icon = "keyboard", Value = Enum.KeyCode.G, Mode = "Press",
+	Callback = function() notify("Keybind", "G pressed") end,
+})
+Main:Keybind({
+	Title = "Toggle key", Icon = "keyboard", Value = Enum.KeyCode.H, Mode = "Toggle",
+	Callback = function(on) notify("Keybind", on and "On" or "Off") end,
+})
+Main:Keybind({
+	Title = "Hold key", Icon = "keyboard", Value = Enum.KeyCode.J, Mode = "Hold",
+	Callback = function(down) notify("Keybind", down and "Held" or "Released") end,
+})
+
 local Test = Window:Tab({ Title = "Test", Icon = "flask-conical" })
 Test:Section({ Title = "Elements" })
 local toggle = Test:Toggle({ Title = "Toggle", Desc = "with description", Callback = function(on) notify("Toggle", on) end })
@@ -185,6 +199,14 @@ Test:Button({ Title = "Remove island stat", Icon = "minus", Callback = function(
 		custom:Remove()
 		custom = nil
 	end
+end })
+Test:Button({ Title = "Popup", Icon = "triangle-alert", Callback = function()
+	Window:Popup({
+		Title = "Warning",
+		Content = "Script made by Tweety and wq0pse",
+		Type = "Warning",
+		Buttons = { { Title = "Cancel" }, { Title = "OK" } },
+	})
 end })
 Test:Button({ Title = "Notification", Icon = "bell", Callback = function()
 	Window:Notify({ Title = "Nova Hub", Content = "Long notification test", Duration = 6, Icon = "star" })
@@ -327,3 +349,10 @@ Window.OnDestroy = function()
 end
 
 Window:LoadAutoload()
+
+Window:Popup({
+	Title = "Warning",
+	Content = "Script made by Tweety and wq0pse",
+	Type = "Warning",
+	Buttons = { { Title = "OK" } },
+})

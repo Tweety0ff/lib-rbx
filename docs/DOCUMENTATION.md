@@ -12,6 +12,8 @@ NovaUI is a Roblox executor GUI library. This guide describes the public API, th
 - [Configuration files](#configuration-files)
 - [Information islands](#information-islands)
 - [Themes](#themes)
+- [Keybinds](#keybinds)
+- [Popups](#popups)
 - [Notifications](#notifications)
 - [Interface sounds and mouse behavior](#interface-sounds-and-mouse-behavior)
 - [Icons](#icons)
@@ -289,6 +291,8 @@ print(Fly:Get())
 | `Title` | Module name displayed on the feature card. |
 | `Icon` | Optional Lucide icon displayed on the card. |
 | `Desc` | Optional short description of the feature. |
+| `Keybind` | Optional key (`Enum.KeyCode.F`, a key name such as `"F"`, or `"MouseButton2"`) that toggles the module. Every module gets a **Keybind** row at the top of its settings panel, and a small badge with the key appears on the card. Use `Keybind = false` to disable this. |
+| `KeybindMode` | `"Toggle"` (default) or `"Hold"`. Right-click the key button in the panel to switch it. |
 | `Callback(enabled)` | Called when the module is enabled or disabled. Receives the new boolean state. |
 | `Fly:Set(boolean)` | Enables or disables the module programmatically and runs its callback. |
 | `Fly:Get()` | Returns whether the module is currently enabled. |
@@ -446,6 +450,64 @@ NovaUI includes the following themes:
 | `Slider` | Accent color used by sliders and related highlights. |
 | `Toggle` | Color used to indicate toggle state. |
 | `Dialog` | Background color used by panels and dialogs. |
+
+## Keybinds
+
+`Target:Keybind(options)` adds a card with a key button. Click it, then press a key or a mouse button (MouseButton2/3) to bind it. `Backspace` clears the binding, `Escape` cancels. Right-click the button to change its mode. Binds do not fire while typing in a text box.
+
+```lua
+Tab:Keybind({
+    Title = "Fly key",
+    Icon = "keyboard",
+    Value = Enum.KeyCode.G,
+    Mode = "Toggle",
+    Callback = function(state)
+        print(state)
+    end,
+    Changed = function(key)
+        print("bound to", key)
+    end,
+})
+```
+
+| Option or method | Description |
+|---|---|
+| `Value` | Initial key as an `Enum.KeyCode` or name. Omit for no key. |
+| `Mode` | `"Press"` (default): `Callback()` on every press. `"Toggle"`: `Callback(state)` flips on every press. `"Hold"`: `Callback(true)` on press and `Callback(false)` on release. |
+| `Modes` | Optional list of modes the right-click cycle uses. |
+| `Changed(key)` | Called when the key changes. `key` is a key name or `nil`. |
+| `Flag` | Saved in configs as `"Key\|Mode"`. Use `Flag = false` to skip saving. |
+| `Bind:Set(key)`, `Bind:Get()` | Set or read the key name. |
+| `Bind:SetMode(mode)`, `Bind:GetMode()`, `Bind:GetState()` | Mode and toggle state. |
+
+## Popups
+
+`Window:Popup(options)` shows a centered dialog with a dimmed background. It works even while the window is minimized, releases a locked mouse while it is open, and queues if another popup is already shown. `Window:Dialog` is an alias.
+
+```lua
+Window:Popup({
+    Title = "Warning",
+    Content = "Script made by Tweety and wq0pse",
+    Type = "Warning",
+    Buttons = {
+        { Title = "Cancel" },
+        { Title = "OK", Callback = function() print("accepted") end },
+    },
+})
+```
+
+| Option | Description |
+|---|---|
+| `Title`, `Content` | Heading and wrapped body text. |
+| `Type` | `"Info"` (default), `"Warning"`, `"Error"` or `"Success"`. Sets the icon and its color. |
+| `Icon` | Custom Lucide name or asset id. |
+| `Buttons` | List of `{ Title, Callback, Primary }`. The last button is highlighted unless `Primary` is set. Default: one `OK` button. |
+| `Duration` | Close automatically after this many seconds, with a progress bar. |
+| `Closable` | Click on the background closes the popup. Default: only when there is one button. |
+| `Width`, `Dim` | Dialog width in pixels and background transparency (default 0.5). |
+| `OnClose()` | Called after the popup is closed. |
+
+`Window:Popup` returns a handle with `:Close()`.
 
 ## Notifications
 

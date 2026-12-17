@@ -3,8 +3,14 @@ local UIS = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
+local TextService = game:GetService("TextService")
 
 local ICONS = {
+	["triangle-alert"] = 125920361880643,
+	["circle-x"] = 76821953846248,
+	["circle-check"] = 85262178816537,
+	["info"] = 124560466474914,
+	["keyboard"] = 121474456068237,
 	["bell"] = 97392696311902,
 	["chevron-down"] = 134243273101015,
 	["chevron-left"] = 73780377692148,
@@ -538,6 +544,56 @@ function Library:CreateWindow(config)
 		for _, item in ipairs(popups) do item.follow() end
 	end)
 
+	local binds, listening, consumed = {}, nil, nil
+	local KEY_SHORT = {
+		LeftShift = "LShift", RightShift = "RShift", LeftControl = "LCtrl", RightControl = "RCtrl",
+		LeftAlt = "LAlt", RightAlt = "RAlt", MouseButton2 = "MB2", MouseButton3 = "MB3", Return = "Enter",
+		Zero = "0", One = "1", Two = "2", Three = "3", Four = "4", Five = "5", Six = "6", Seven = "7", Eight = "8", Nine = "9",
+		Backquote = "`", Minus = "-", Equals = "=", LeftBracket = "[", RightBracket = "]", Semicolon = ";",
+		Quote = "'", Comma = ",", Period = ".", Slash = "/", BackSlash = "\\", Escape = "Esc",
+		Insert = "Ins", Delete = "Del", PageUp = "PgUp", PageDown = "PgDn",
+	}
+	local function keyLabel(name)
+		return name and (KEY_SHORT[name] or name) or "None"
+	end
+	local function inputName(i)
+		local kind = i.UserInputType
+		if kind == Enum.UserInputType.Keyboard then return i.KeyCode.Name end
+		if kind == Enum.UserInputType.MouseButton1 or kind == Enum.UserInputType.MouseButton2
+			or kind == Enum.UserInputType.MouseButton3 then
+			return kind.Name
+		end
+		return nil
+	end
+
+	connect(UIS.InputBegan, function(i, processed)
+		local name = inputName(i)
+		if not name then return end
+		if listening then
+			if name == "MouseButton1" then return end
+			consumed = i
+			local l = listening
+			listening = nil
+			if name == "Escape" then
+				l.cancel()
+			else
+				l.assign(name ~= "Backspace" and name or nil)
+			end
+			return
+		end
+		if processed then return end
+		for _, b in ipairs(binds) do
+			if b.key == name then b.fire(true) end
+		end
+	end)
+	connect(UIS.InputEnded, function(i)
+		local name = inputName(i)
+		if not name then return end
+		for _, b in ipairs(binds) do
+			if b.key == name then b.fire(false) end
+		end
+	end)
+
 	local flags, flagOrder = {}, {}
 	local function register(o, path, get, set, late)
 		if o.Flag == false then return end
@@ -1063,9 +1119,116 @@ function Library:CreateWindow(config)
 			return api
 		end
 
+		function Target:Keybind(o)
+			local modes = o.Modes or { "Press", "Toggle", "Hold" }
+			local mode = table.find(modes, o.Mode) and o.Mode or modes[1]
+			local key = o.Value
+			if typeof(key) == "EnumItem" then key = key.Name end
+			if key == "" or key == "None" then key = nil end
+			local active, waiting = false, false
+			local c, head, s = card(o, 130)
+			local chip = squircle(c, 9, "White", 0.9, {
+				AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0, head / 2), Size = UDim2.fromOffset(60, 28),
+			}, true)
+			local label = text(chip, "", 13, {
+				Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center,
+			})
+			local bind = { key = key, held = false }
+			local api = {}
+
+			local function refresh()
+				local value = waiting and "..." or keyLabel(key)
+				if not waiting and key and mode ~= "Press" then value = value .. "  ·  " .. mode end
+				label.Text = value
+				local width = TextService:GetTextSize(value, 13, Enum.Font.BuilderSansMedium, Vector2.new(400, 30)).X + 22
+				tween(chip, { Size = UDim2.fromOffset(math.clamp(width, 46, 170), 28) }, 0.25, Enum.EasingStyle.Back)
+			end
+
+			function bind.fire(down)
+				if down then
+					bind.held = true
+				else
+					if not bind.held then return end
+					bind.held = false
+				end
+				if o.Handler then
+					call(o.Handler, down, mode)
+				elseif mode == "Press" then
+					if down then call(o.Callback) end
+				elseif mode == "Toggle" then
+					if down then
+						active = not active
+						call(o.Callback, active)
+					end
+				else
+					active = down
+					call(o.Callback, down)
+				end
+			end
+			table.insert(binds, bind)
+
+			local function setKey(name, silent)
+				if typeof(name) == "EnumItem" then name = name.Name end
+				if name == "" or name == "None" then name = nil end
+				key, bind.key, waiting, bind.held = name, name, false, false
+				refresh()
+				if not silent then call(o.Changed, key) end
+			end
+
+			function api:Set(name)
+				setKey(name)
+			end
+			function api:Get()
+				return key
+			end
+			function api:GetMode()
+				return mode
+			end
+			function api:SetMode(m)
+				if table.find(modes, m) then
+					mode, active = m, false
+					refresh()
+					call(o.ModeChanged, mode)
+				end
+			end
+			function api:GetState()
+				return active
+			end
+
+			connect(chip.Activated, function()
+				if waiting then return end
+				playUI("Panel")
+				if listening then listening.cancel() end
+				waiting = true
+				refresh()
+				listening = {
+					assign = function(name) setKey(name) end,
+					cancel = function()
+						waiting = false
+						refresh()
+					end,
+				}
+			end)
+			connect(chip.MouseButton2Click, function()
+				if #modes < 2 then return end
+				playUI("Click")
+				api:SetMode(modes[(table.find(modes, mode) % #modes) + 1])
+			end)
+
+			register(o, path, function() return (key or "None") .. "|" .. mode end, function(v)
+				if type(v) ~= "string" then return end
+				local k, m = v:match("^([^|]*)|?(.*)$")
+				if m and table.find(modes, m) then mode, active = m, false end
+				setKey(k, true)
+				call(o.Changed, key)
+			end)
+			refresh()
+			return api
+		end
+
 		function Target:Module(o)
 			local state = false
-			local c, head, s = card(o, 52)
+			local c, head, s = card(o, o.Keybind == false and 52 or 104)
 			local glow = squircle(c, 16, "Slider", 1, { Size = UDim2.new(1, 0, 0, head), ZIndex = 0 })
 			local b = hit(c, head, s)
 			local gear = squircle(c, 10, "White", 0.9, {
@@ -1115,6 +1278,35 @@ function Library:CreateWindow(config)
 				if (v == true) ~= state then api:Set(v == true) end
 			end, true)
 			build(api, pop.holder, {}, level + 1, pop.frame, path .. "/" .. tostring(o.Title))
+			if o.Keybind ~= false then
+				local badge = squircle(c, 8, "White", 0.9, {
+					AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -54, 0, head / 2), Size = UDim2.fromOffset(40, 24),
+				})
+				badge.Visible = false
+				local badgeLabel = text(badge, "", 12, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center }, "Muted")
+				local function showBadge(key)
+					badge.Visible = key ~= nil
+					if key then
+						local value = keyLabel(key)
+						badgeLabel.Text = value
+						local width = TextService:GetTextSize(value, 12, Enum.Font.BuilderSansMedium, Vector2.new(300, 24)).X + 18
+						badge.Size = UDim2.fromOffset(math.clamp(width, 30, 80), 24)
+					end
+				end
+				local row = api:Keybind({
+					Title = "Keybind", Icon = "keyboard", Value = o.Keybind, Modes = { "Toggle", "Hold" },
+					Mode = o.KeybindMode or "Toggle",
+					Handler = function(down, mode)
+						if mode == "Hold" then
+							api:Set(down)
+						elseif down then
+							api:Set(not state)
+						end
+					end,
+					Changed = showBadge,
+				})
+				showBadge(row:Get())
+			end
 			if o.Value then api:Set(true) end
 			return api
 		end
@@ -1368,6 +1560,7 @@ function Library:CreateWindow(config)
 	connect(island.MouseLeave, function() tween(island, { Size = UDim2.fromOffset(220, 48) }, 0.3) end)
 
 	local shown, token, destroyed = false, 0, false
+	local dialogCount = 0
 	local autoUnlock = config.AutoUnlockMouse ~= false
 	local modal = create("TextButton", {
 		Size = UDim2.fromOffset(0, 0), BackgroundTransparency = 1, Text = "", Modal = false,
@@ -1375,7 +1568,7 @@ function Library:CreateWindow(config)
 	local lockedBefore = nil
 	local function applyMouse(v)
 		if v then
-			if autoUnlock then
+			if autoUnlock and not lockedBefore then
 				if UIS.MouseBehavior ~= Enum.MouseBehavior.Default then
 					lockedBefore = UIS.MouseBehavior
 					modal.Modal = true
@@ -1395,7 +1588,7 @@ function Library:CreateWindow(config)
 		end
 	end
 	connect(RunService.RenderStepped, function()
-		if lockedBefore and shown and UIS.MouseBehavior ~= Enum.MouseBehavior.Default then
+		if lockedBefore and (shown or dialogCount > 0) and UIS.MouseBehavior ~= Enum.MouseBehavior.Default then
 			UIS.MouseBehavior = Enum.MouseBehavior.Default
 		end
 	end)
@@ -1405,7 +1598,7 @@ function Library:CreateWindow(config)
 		if not autoUnlock then
 			modal.Modal = false
 			lockedBefore = nil
-		elseif shown then
+		elseif shown or dialogCount > 0 then
 			applyMouse(true)
 		end
 	end
@@ -1415,7 +1608,7 @@ function Library:CreateWindow(config)
 		shown = v
 		closePopup(1)
 		if not quiet then playUI(v and "Open" or "Close") end
-		applyMouse(v)
+		applyMouse(v or dialogCount > 0)
 		token += 1
 		local mine = token
 		if v then
@@ -1463,8 +1656,153 @@ function Library:CreateWindow(config)
 	end)
 	connect(minButton.Activated, function() setShown(false) end)
 	connect(UIS.InputBegan, function(i, processed)
+		if consumed == i then
+			consumed = nil
+			return
+		end
 		if not processed and i.KeyCode == (config.ToggleKey or Enum.KeyCode.RightShift) then setShown(not shown) end
 	end)
+
+	local dialogQueue, dialogOpen = {}, nil
+	local DIALOG_COLORS = {
+		Warning = Color3.fromRGB(255, 184, 77), Error = Color3.fromRGB(255, 99, 99), Success = Color3.fromRGB(90, 220, 130),
+	}
+	local DIALOG_ICONS = { Warning = "triangle-alert", Error = "circle-x", Success = "circle-check", Info = "info" }
+	local showNextDialog
+
+	local function openDialog(o, handle)
+		local kind = DIALOG_ICONS[o.Type] and o.Type or "Info"
+		local accent = DIALOG_COLORS[kind]
+		local width = o.Width or 390
+		local content = o.Content or ""
+		local bodyHeight = 0
+		if content ~= "" then
+			bodyHeight = TextService:GetTextSize(content, 14, Enum.Font.BuilderSansMedium, Vector2.new(width - 98, 2000)).Y
+		end
+		local buttons = o.Buttons
+		if type(buttons) ~= "table" or #buttons == 0 then buttons = { { Title = "OK" } } end
+		local height = math.max(50 + bodyHeight + (bodyHeight > 0 and 26 or 16) + 40 + 20, 136)
+
+		dialogCount += 1
+		applyMouse(true)
+		playUI("Open")
+
+		local overlay = create("TextButton", {
+			Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1,
+			Text = "", AutoButtonColor = false, ZIndex = 50, Active = true,
+		}, gui)
+		local group = create("CanvasGroup", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 20), Size = UDim2.fromOffset(width, height),
+			BackgroundTransparency = 1, GroupTransparency = 1, Active = true,
+		}, overlay)
+		local pop = create("UIScale", { Scale = 0.88 }, group)
+		local c = squircle(group, 22, "Dialog", 0, { Size = UDim2.fromScale(1, 1), Active = true })
+		outline(c, 22, 0.88)
+
+		local badge = create("Frame", {
+			Position = UDim2.fromOffset(20, 20), Size = UDim2.fromOffset(46, 46),
+			BackgroundColor3 = accent or theme().Slider, BackgroundTransparency = 0.85,
+		}, c)
+		create("UICorner", { CornerRadius = UDim.new(0, 14) }, badge)
+		local image = resolveIcon(o.Icon or DIALOG_ICONS[kind])
+		if image then
+			local img = create("ImageLabel", {
+				BackgroundTransparency = 1, Image = image, AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(24, 24),
+			}, badge)
+			if accent then img.ImageColor3 = accent else paint(img, "ImageColor3", "Slider") end
+		end
+		text(c, o.Title or "Notice", 19, {
+			Position = UDim2.fromOffset(78, 22), Size = UDim2.new(1, -98, 0, 24), Font = Enum.Font.BuilderSansBold,
+		})
+		if bodyHeight > 0 then
+			text(c, content, 14, {
+				Position = UDim2.fromOffset(78, 50), Size = UDim2.new(1, -98, 0, bodyHeight), TextWrapped = true,
+				TextTruncate = Enum.TextTruncate.None, TextYAlignment = Enum.TextYAlignment.Top,
+			}, "Muted")
+		end
+
+		local row = create("Frame", {
+			AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -20, 1, -20), Size = UDim2.new(1, -40, 0, 40),
+			BackgroundTransparency = 1,
+		}, c)
+		create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder,
+		}, row)
+
+		local closed = false
+		local function close()
+			if closed then return end
+			closed = true
+			tween(pop, { Scale = 0.92 }, 0.25)
+			tween(group, { GroupTransparency = 1, Position = UDim2.new(0.5, 0, 0.5, 12) }, 0.25)
+			tween(overlay, { BackgroundTransparency = 1 }, 0.3)
+			playUI("Close")
+			task.delay(0.32, function()
+				overlay:Destroy()
+				dialogCount -= 1
+				dialogOpen = nil
+				if dialogCount == 0 and not shown then applyMouse(false) end
+				call(o.OnClose)
+				if not destroyed then showNextDialog() end
+			end)
+		end
+		handle.close = close
+
+		for index, b in ipairs(buttons) do
+			local primary = b.Primary == true or (b.Primary == nil and index == #buttons)
+			local title = tostring(b.Title or "OK")
+			local w = math.max(96, TextService:GetTextSize(title, 15, Enum.Font.BuilderSansBold, Vector2.new(400, 40)).X + 36)
+			local btn = squircle(row, 12, primary and "Slider" or "White", primary and 0 or 0.9, {
+				Size = UDim2.fromOffset(w, 40), LayoutOrder = index,
+			}, true)
+			text(btn, title, 15, {
+				Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, Font = Enum.Font.BuilderSansBold,
+			}, primary and "White" or "Text")
+			connect(btn.MouseEnter, function() tween(btn, { BackgroundTransparency = primary and 0.12 or 0.82 }) end)
+			connect(btn.MouseLeave, function() tween(btn, { BackgroundTransparency = primary and 0 or 0.9 }) end)
+			connect(btn.Activated, function()
+				playUI("Click")
+				close()
+				call(b.Callback)
+			end)
+		end
+
+		connect(overlay.Activated, function()
+			if o.Closable == true or (o.Closable ~= false and #buttons <= 1) then close() end
+		end)
+
+		if o.Duration then
+			local bar = squircle(c, 2, "Slider", 0, { Position = UDim2.new(0, 20, 1, -11), Size = UDim2.new(1, -40, 0, 3) })
+			tween(bar, { Size = UDim2.new(0, 0, 0, 3) }, o.Duration, Enum.EasingStyle.Linear)
+			task.delay(o.Duration, close)
+		end
+
+		tween(overlay, { BackgroundTransparency = o.Dim or 0.5 }, 0.3)
+		tween(group, { GroupTransparency = 0, Position = UDim2.fromScale(0.5, 0.5) }, 0.4)
+		tween(pop, { Scale = 1 }, 0.5, Enum.EasingStyle.Back)
+	end
+
+	showNextDialog = function()
+		if dialogOpen or destroyed then return end
+		local item = table.remove(dialogQueue, 1)
+		while item and item.handle.cancelled do item = table.remove(dialogQueue, 1) end
+		if not item then return end
+		dialogOpen = item.handle
+		openDialog(item.options, item.handle)
+	end
+
+	function Window:Popup(o)
+		local handle = { cancelled = false }
+		function handle:Close()
+			if handle.close then handle.close() else handle.cancelled = true end
+		end
+		table.insert(dialogQueue, { options = o or {}, handle = handle })
+		showNextDialog()
+		return handle
+	end
+	Window.Dialog = Window.Popup
 
 	function Window:Destroy(instant)
 		if destroyed then return end
