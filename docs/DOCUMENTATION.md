@@ -291,7 +291,7 @@ print(Fly:Get())
 | `Title` | Module name displayed on the feature card. |
 | `Icon` | Optional Lucide icon displayed on the card. |
 | `Desc` | Optional short description of the feature. |
-| `Keybind` | Optional key (`Enum.KeyCode.F`, a key name such as `"F"`, or `"MouseButton2"`) that toggles the module. Every module gets a **Keybind** row at the top of its settings panel, and a small badge with the key appears on the card. Use `Keybind = false` to disable this. |
+| `Keybind` | Off by default. `true` adds a **Keybind** row at the top of the module's settings panel, and a key (`Enum.KeyCode.F`, a name such as `"F"`, or `"MouseButton2"`) also sets the initial key. When a key is bound, a badge with it appears on the card. |
 | `KeybindMode` | `"Toggle"` (default) or `"Hold"`. Right-click the key button in the panel to switch it. |
 | `Callback(enabled)` | Called when the module is enabled or disabled. Receives the new boolean state. |
 | `Fly:Set(boolean)` | Enables or disables the module programmatically and runs its callback. |
@@ -479,6 +479,15 @@ Tab:Keybind({
 | `Flag` | Saved in configs as `"Key\|Mode"`. Use `Flag = false` to skip saving. |
 | `Bind:Set(key)`, `Bind:Get()` | Set or read the key name. |
 | `Bind:SetMode(mode)`, `Bind:GetMode()`, `Bind:GetState()` | Mode and toggle state. |
+
+### Keybind on Toggle and Button
+
+`Toggle` and `Button` accept the same opt-in `Keybind` option: `Keybind = true` adds an empty key button to the card, `Keybind = Enum.KeyCode.H` also sets the key. A toggle uses `KeybindMode = "Toggle"` (default) or `"Hold"`; a button runs its `Callback` on every press. The key is saved in configs as `<Flag>.Key`. The returned object exposes it as `.Bind` (`:Set`, `:Get`, `:SetMode`).
+
+```lua
+Tab:Toggle({ Title = "ESP", Keybind = Enum.KeyCode.H, Callback = function(on) end })
+Tab:Button({ Title = "Panic", Keybind = true, Callback = function() end })
+```
 
 ## Popups
 

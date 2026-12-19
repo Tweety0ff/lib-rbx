@@ -94,7 +94,7 @@ Zoom:Slider({
 		if Zoom:Get() then workspace.CurrentCamera.FieldOfView = v end
 	end,
 })
-Zoom:Toggle({ Title = "Notify on change", Callback = function(on) notify("Notify on change", on) end })
+Zoom:Toggle({ Title = "Notify on change", Keybind = true, Callback = function(on) notify("Notify on change", on) end })
 Zoom:Dropdown({
 	Title = "Preset", Values = { "70", "90", "120" }, Value = "90",
 	Callback = function(v) notify("Preset", v) end,

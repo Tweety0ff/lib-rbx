@@ -682,6 +682,112 @@ function Library:CreateWindow(config)
 			return b
 		end
 
+		local function makeBind(c, head, o, margin, ro)
+			local modes = o.Modes or { "Press", "Toggle", "Hold" }
+			local mode = table.find(modes, o.Mode) and o.Mode or modes[1]
+			local key = o.Value
+			if typeof(key) == "EnumItem" then key = key.Name end
+			if key == "" or key == "None" then key = nil end
+			local active, waiting = false, false
+			local chip = squircle(c, 9, "White", 0.9, {
+				AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -margin, 0, head / 2), Size = UDim2.fromOffset(60, 28),
+			}, true)
+			local label = text(chip, "", 13, {
+				Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center,
+			})
+			local bind = { key = key, held = false }
+			local api = {}
+
+			local function refresh()
+				local value = waiting and "..." or keyLabel(key)
+				if not waiting and key and mode ~= "Press" then value = value .. "  ·  " .. mode end
+				label.Text = value
+				local width = TextService:GetTextSize(value, 13, Enum.Font.BuilderSansMedium, Vector2.new(400, 30)).X + 22
+				tween(chip, { Size = UDim2.fromOffset(math.clamp(width, 46, 170), 28) }, 0.25, Enum.EasingStyle.Back)
+			end
+
+			function bind.fire(down)
+				if down then
+					bind.held = true
+				else
+					if not bind.held then return end
+					bind.held = false
+				end
+				if o.Handler then
+					call(o.Handler, down, mode)
+				elseif mode == "Press" then
+					if down then call(o.Callback) end
+				elseif mode == "Toggle" then
+					if down then
+						active = not active
+						call(o.Callback, active)
+					end
+				else
+					active = down
+					call(o.Callback, down)
+				end
+			end
+			table.insert(binds, bind)
+
+			local function setKey(name, silent)
+				if typeof(name) == "EnumItem" then name = name.Name end
+				if name == "" or name == "None" then name = nil end
+				key, bind.key, waiting, bind.held = name, name, false, false
+				refresh()
+				if not silent then call(o.Changed, key) end
+			end
+
+			function api:Set(name)
+				setKey(name)
+			end
+			function api:Get()
+				return key
+			end
+			function api:GetMode()
+				return mode
+			end
+			function api:SetMode(m)
+				if table.find(modes, m) then
+					mode, active = m, false
+					refresh()
+					call(o.ModeChanged, mode)
+				end
+			end
+			function api:GetState()
+				return active
+			end
+
+			connect(chip.Activated, function()
+				if waiting then return end
+				playUI("Panel")
+				if listening then listening.cancel() end
+				waiting = true
+				refresh()
+				listening = {
+					assign = function(name) setKey(name) end,
+					cancel = function()
+						waiting = false
+						refresh()
+					end,
+				}
+			end)
+			connect(chip.MouseButton2Click, function()
+				if #modes < 2 then return end
+				playUI("Click")
+				api:SetMode(modes[(table.find(modes, mode) % #modes) + 1])
+			end)
+
+			register(ro, path, function() return (key or "None") .. "|" .. mode end, function(v)
+				if type(v) ~= "string" then return end
+				local k, m = v:match("^([^|]*)|?(.*)$")
+				if m and table.find(modes, m) then mode, active = m, false end
+				setKey(k, true)
+				call(o.Changed, key)
+			end)
+			refresh()
+			return api
+		end
+
 		function Target:Section(o)
 			local open = o.Open ~= false
 			order += 1
@@ -758,7 +864,7 @@ function Library:CreateWindow(config)
 		end
 
 		function Target:Button(o)
-			local c, head, s = card(o, 30)
+			local c, head, s = card(o, o.Keybind and 120 or 30)
 			local arrow = icon(c, "chevron-right", 18, {
 				AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0), Size = UDim2.fromOffset(18, 18),
 			}, "Muted", "›")
@@ -771,11 +877,24 @@ function Library:CreateWindow(config)
 				tween(c, { BackgroundTransparency = 0.94 }, 0.5)
 				call(o.Callback)
 			end)
+			local api = {}
+			if o.Keybind then
+				api.Bind = makeBind(c, head, {
+					Value = o.Keybind ~= true and o.Keybind or nil, Modes = { "Press" }, Mode = "Press",
+					Handler = function(down)
+						if down then
+							playUI("Click")
+							call(o.Callback)
+						end
+					end,
+				}, 40, { Flag = o.Flag == false and false or (o.Flag and (o.Flag .. ".Key")) or nil, Title = tostring(o.Title) .. " key" })
+			end
+			return api
 		end
 
 		function Target:Toggle(o)
 			local state = o.Value == true
-			local c, head, s = card(o, 56)
+			local c, head, s = card(o, o.Keybind and 136 or 56)
 			local track = squircle(c, 13, "White", 0.83, {
 				AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0), Size = UDim2.fromOffset(44, 26),
 			})
@@ -806,6 +925,18 @@ function Library:CreateWindow(config)
 			register(o, path, function() return state end, function(v)
 				if (v == true) ~= state then api:Set(v == true) end
 			end, true)
+			if o.Keybind then
+				api.Bind = makeBind(c, head, {
+					Value = o.Keybind ~= true and o.Keybind or nil, Modes = { "Toggle", "Hold" }, Mode = o.KeybindMode or "Toggle",
+					Handler = function(down, mode)
+						if mode == "Hold" then
+							api:Set(down)
+						elseif down then
+							api:Set(not state)
+						end
+					end,
+				}, 72, { Flag = o.Flag == false and false or (o.Flag and (o.Flag .. ".Key")) or nil, Title = tostring(o.Title) .. " key" })
+			end
 			draw(false)
 			if state then call(o.Callback, true) end
 			return api
@@ -1120,115 +1251,13 @@ function Library:CreateWindow(config)
 		end
 
 		function Target:Keybind(o)
-			local modes = o.Modes or { "Press", "Toggle", "Hold" }
-			local mode = table.find(modes, o.Mode) and o.Mode or modes[1]
-			local key = o.Value
-			if typeof(key) == "EnumItem" then key = key.Name end
-			if key == "" or key == "None" then key = nil end
-			local active, waiting = false, false
-			local c, head, s = card(o, 130)
-			local chip = squircle(c, 9, "White", 0.9, {
-				AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0, head / 2), Size = UDim2.fromOffset(60, 28),
-			}, true)
-			local label = text(chip, "", 13, {
-				Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center,
-			})
-			local bind = { key = key, held = false }
-			local api = {}
-
-			local function refresh()
-				local value = waiting and "..." or keyLabel(key)
-				if not waiting and key and mode ~= "Press" then value = value .. "  ·  " .. mode end
-				label.Text = value
-				local width = TextService:GetTextSize(value, 13, Enum.Font.BuilderSansMedium, Vector2.new(400, 30)).X + 22
-				tween(chip, { Size = UDim2.fromOffset(math.clamp(width, 46, 170), 28) }, 0.25, Enum.EasingStyle.Back)
-			end
-
-			function bind.fire(down)
-				if down then
-					bind.held = true
-				else
-					if not bind.held then return end
-					bind.held = false
-				end
-				if o.Handler then
-					call(o.Handler, down, mode)
-				elseif mode == "Press" then
-					if down then call(o.Callback) end
-				elseif mode == "Toggle" then
-					if down then
-						active = not active
-						call(o.Callback, active)
-					end
-				else
-					active = down
-					call(o.Callback, down)
-				end
-			end
-			table.insert(binds, bind)
-
-			local function setKey(name, silent)
-				if typeof(name) == "EnumItem" then name = name.Name end
-				if name == "" or name == "None" then name = nil end
-				key, bind.key, waiting, bind.held = name, name, false, false
-				refresh()
-				if not silent then call(o.Changed, key) end
-			end
-
-			function api:Set(name)
-				setKey(name)
-			end
-			function api:Get()
-				return key
-			end
-			function api:GetMode()
-				return mode
-			end
-			function api:SetMode(m)
-				if table.find(modes, m) then
-					mode, active = m, false
-					refresh()
-					call(o.ModeChanged, mode)
-				end
-			end
-			function api:GetState()
-				return active
-			end
-
-			connect(chip.Activated, function()
-				if waiting then return end
-				playUI("Panel")
-				if listening then listening.cancel() end
-				waiting = true
-				refresh()
-				listening = {
-					assign = function(name) setKey(name) end,
-					cancel = function()
-						waiting = false
-						refresh()
-					end,
-				}
-			end)
-			connect(chip.MouseButton2Click, function()
-				if #modes < 2 then return end
-				playUI("Click")
-				api:SetMode(modes[(table.find(modes, mode) % #modes) + 1])
-			end)
-
-			register(o, path, function() return (key or "None") .. "|" .. mode end, function(v)
-				if type(v) ~= "string" then return end
-				local k, m = v:match("^([^|]*)|?(.*)$")
-				if m and table.find(modes, m) then mode, active = m, false end
-				setKey(k, true)
-				call(o.Changed, key)
-			end)
-			refresh()
-			return api
+			local c, head = card(o, 130)
+			return makeBind(c, head, o, 14, o)
 		end
 
 		function Target:Module(o)
 			local state = false
-			local c, head, s = card(o, o.Keybind == false and 52 or 104)
+			local c, head, s = card(o, o.Keybind and 104 or 52)
 			local glow = squircle(c, 16, "Slider", 1, { Size = UDim2.new(1, 0, 0, head), ZIndex = 0 })
 			local b = hit(c, head, s)
 			local gear = squircle(c, 10, "White", 0.9, {
@@ -1278,7 +1307,7 @@ function Library:CreateWindow(config)
 				if (v == true) ~= state then api:Set(v == true) end
 			end, true)
 			build(api, pop.holder, {}, level + 1, pop.frame, path .. "/" .. tostring(o.Title))
-			if o.Keybind ~= false then
+			if o.Keybind then
 				local badge = squircle(c, 8, "White", 0.9, {
 					AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -54, 0, head / 2), Size = UDim2.fromOffset(40, 24),
 				})
@@ -1294,7 +1323,7 @@ function Library:CreateWindow(config)
 					end
 				end
 				local row = api:Keybind({
-					Title = "Keybind", Icon = "keyboard", Value = o.Keybind, Modes = { "Toggle", "Hold" },
+					Title = "Keybind", Icon = "keyboard", Value = o.Keybind ~= true and o.Keybind or nil, Modes = { "Toggle", "Hold" },
 					Mode = o.KeybindMode or "Toggle",
 					Handler = function(down, mode)
 						if mode == "Hold" then
