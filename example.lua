@@ -153,6 +153,70 @@ Main:Button({
 	end,
 })
 
+Main:Section({ Title = "ESP" })
+
+local highlights = {}
+local Esp, Highlight, Outline
+
+local function clearHighlights()
+	for player, item in pairs(highlights) do
+		item:Destroy()
+		highlights[player] = nil
+	end
+end
+
+local function updateHighlights()
+	if not (Esp and Highlight and Outline and Esp:Get() and (Highlight:Get() or Outline:Get())) then
+		clearHighlights()
+		return
+	end
+	for _, player in ipairs(Players:GetPlayers()) do
+		local body = player ~= LocalPlayer and player.Character
+		local item = highlights[player]
+		if item and item.Adornee ~= body then
+			item:Destroy()
+			highlights[player], item = nil, nil
+		end
+		if body then
+			if not item then
+				item = Instance.new("Highlight")
+				item.Adornee = body
+				item.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+				item.Parent = body
+				highlights[player] = item
+			end
+			item.FillColor = Highlight:GetColor()
+			item.FillTransparency = Highlight:Get() and 0.5 or 1
+			item.OutlineColor = Outline:GetColor()
+			item.OutlineTransparency = Outline:Get() and 0 or 1
+		end
+	end
+end
+
+Esp = Main:BigModule({
+	Title = "ESP", Icon = "scan-eye", Desc = "Click to enable, arrow for modules", Keybind = true,
+	Callback = function() task.defer(updateHighlights) end,
+})
+Highlight = Esp:ColorModule({
+	Title = "Highlight", Icon = "highlighter", Color = Color3.fromRGB(255, 70, 70),
+	Callback = function() task.defer(updateHighlights) end,
+	ColorChanged = function() task.defer(updateHighlights) end,
+})
+Outline = Esp:ColorModule({
+	Title = "Outline", Icon = "square", Color = Color3.fromRGB(255, 255, 255),
+	Callback = function() task.defer(updateHighlights) end,
+	ColorChanged = function() task.defer(updateHighlights) end,
+})
+
+local espClock = 0
+local espLoop = RunService.Heartbeat:Connect(function(delta)
+	espClock += delta
+	if espClock > 0.5 then
+		espClock = 0
+		updateHighlights()
+	end
+end)
+
 Main:Section({ Title = "Keybinds" })
 Main:Keybind({
 	Title = "Notify key", Icon = "keyboard", Value = Enum.KeyCode.G, Mode = "Press",
@@ -345,6 +409,8 @@ Settings:Button({ Title = "Unload", Icon = "log-out", Callback = function() Wind
 
 Window.OnDestroy = function()
 	counter:Disconnect()
+	espLoop:Disconnect()
+	clearHighlights()
 	if humanoid() then workspace.CurrentCamera.CameraSubject = humanoid() end
 end
 

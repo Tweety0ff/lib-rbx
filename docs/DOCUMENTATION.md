@@ -300,6 +300,38 @@ print(Fly:Get())
 
 The settings arrow is only shown when the module has settings controls.
 
+### Color module
+
+`ColorModule` is a module with a color instead of a settings panel. Clicking the card turns it on or off; the color square on the right opens the picker with a hex field.
+
+```lua
+local Highlight = Tab:ColorModule({
+    Title = "Highlight",
+    Color = Color3.fromRGB(255, 70, 70),
+    Callback = function(enabled, color) end,
+    ColorChanged = function(color, enabled) end,
+})
+
+Highlight:Set(true)
+Highlight:SetColor(Color3.fromRGB(0, 255, 0))
+print(Highlight:Get(), Highlight:GetColor())
+```
+
+`Enabled = true` turns it on at start. `Keybind`, `KeybindMode` and `Flag` work as on other modules; the color is saved as `<Flag>.Color`.
+
+### Big module and nested modules
+
+Every module panel accepts the same elements as a tab, including other modules. `BigModule` (or `Big = true`) opens a wider and taller panel, meant for groups of sub-modules.
+
+```lua
+local Esp = Tab:BigModule({ Title = "ESP", Callback = function(enabled) end })
+local Highlight = Esp:ColorModule({ Title = "Highlight" })
+local Boxes = Esp:Module({ Title = "Boxes" })
+Boxes:Slider({ Title = "Thickness", Value = { Min = 1, Max = 5, Default = 2 } })
+```
+
+Turning the parent off does not turn sub-modules off, so check both states in your feature code.
+
 ## Configuration files
 
 NovaUI can automatically save the values of `Toggle`, `Slider`, `Dropdown`, `Input`, and `ColorPicker` elements, as well as the enabled state of `Module` elements.

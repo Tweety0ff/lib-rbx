@@ -472,11 +472,12 @@ function Library:CreateWindow(config)
 
 		local function geometry()
 			local k = math.max(scale.Scale, 0.01)
-			local h = math.clamp(layout.AbsoluteContentSize.Y / math.max(panelScale.Scale, 0.01) + 44, 60, 320)
+			local h = math.clamp(layout.AbsoluteContentSize.Y / math.max(panelScale.Scale, 0.01) + 44, 60, item.maxHeight or 320)
 			local view, origin = gui.AbsoluteSize, gui.AbsolutePosition
 			local x = edge.AbsolutePosition.X + edge.AbsoluteSize.X - origin.X + 8
 			if x + width * k > view.X - 8 then
-				x = math.max(button.AbsolutePosition.X - origin.X - width * k - 8, 8)
+				local anchor = level > 1 and edge or button
+				x = math.max(anchor.AbsolutePosition.X - origin.X - width * k - 8, 8)
 			end
 			local y = math.clamp(button.AbsolutePosition.Y - origin.Y - 6, 8, math.max(view.Y - h * k - 8, 8))
 			return UDim2.fromOffset(x + item.offset.X, y + item.offset.Y), UDim2.fromOffset(width, h)
@@ -1073,12 +1074,7 @@ function Library:CreateWindow(config)
 			return api
 		end
 
-		function Target:ColorPicker(o)
-			local hue, sat, val = o.Value:ToHSV()
-			local c, head = card(o, 130)
-			local holder = squircle(c, 8, "White", 0.92, {
-				AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -48, 0, (head - 28) / 2), Size = UDim2.fromOffset(82, 28),
-			})
+		local function makeHexBox(holder)
 			local box = create("TextBox", {
 				Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -16, 1, 0), BackgroundTransparency = 1,
 				Text = "", PlaceholderText = "#FFFFFF", TextSize = 13, Font = Enum.Font.Code,
@@ -1086,14 +1082,11 @@ function Library:CreateWindow(config)
 			}, holder)
 			paint(box, "TextColor3", "Text")
 			paint(box, "PlaceholderColor3", "Muted")
-			local swatch = create("TextButton", {
-				AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, (head - 28) / 2),
-				Size = UDim2.fromOffset(28, 28), AutoButtonColor = false, Text = "",
-			}, c)
-			corner(swatch, 8)
-			outline(swatch, 8, 0.7)
+			return box
+		end
 
-			local pop = popup(swatch, o.Title, 250, level, edge)
+		local function makePicker(pop, swatch, box, start, changed)
+			local hue, sat, val = start:ToHSV()
 			local area = create("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 152) }, pop.holder)
 			local square = create("Frame", { Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -46, 0, 140) }, area)
 			corner(square, 8)
@@ -1139,7 +1132,7 @@ function Library:CreateWindow(config)
 			local function assign(value, keepText)
 				hue, sat, val = value:ToHSV()
 				render(keepText)
-				call(o.Callback, value)
+				changed(value)
 			end
 			local function parse(value)
 				local digits = value:gsub("[%s#]", "")
@@ -1160,7 +1153,7 @@ function Library:CreateWindow(config)
 						math.clamp((p.Y - target.AbsolutePosition.Y) / math.max(target.AbsoluteSize.Y, 1), 0, 1)
 					)
 					render()
-					call(o.Callback, color())
+					changed(color())
 				end
 				drag(press, function(p)
 					pop.holder.ScrollingEnabled = false
@@ -1201,21 +1194,124 @@ function Library:CreateWindow(config)
 			end)
 			render()
 
-			local api = {}
-			function api:Show(value)
+			local picker = {}
+			function picker.get()
+				return color()
+			end
+			function picker.show(value)
 				if value:ToHex() == color():ToHex() then return end
 				hue, sat, val = value:ToHSV()
 				render()
 			end
-			function api:Set(value)
+			function picker.set(value)
 				assign(value)
 			end
-			function api:Get()
-				return color()
+			return picker
+		end
+
+		function Target:ColorPicker(o)
+			local c, head = card(o, 130)
+			local holder = squircle(c, 8, "White", 0.92, {
+				AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -48, 0, (head - 28) / 2), Size = UDim2.fromOffset(82, 28),
+			})
+			local box = makeHexBox(holder)
+			local swatch = create("TextButton", {
+				AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, (head - 28) / 2),
+				Size = UDim2.fromOffset(28, 28), AutoButtonColor = false, Text = "",
+			}, c)
+			corner(swatch, 8)
+			outline(swatch, 8, 0.7)
+
+			local pop = popup(swatch, o.Title, 250, level, edge)
+			local picker = makePicker(pop, swatch, box, o.Value, function(value) call(o.Callback, value) end)
+
+			local api = {}
+			function api:Show(value)
+				picker.show(value)
 			end
-			register(o, path, function() return { color = color():ToHex() } end, function(v)
-				if type(v) == "table" and v.color then assign(hex(v.color)) end
+			function api:Set(value)
+				picker.set(value)
+			end
+			function api:Get()
+				return picker.get()
+			end
+			register(o, path, function() return { color = picker.get():ToHex() } end, function(v)
+				if type(v) == "table" and v.color then picker.set(hex(v.color)) end
 			end)
+			return api
+		end
+
+		function Target:ColorModule(o)
+			local state = false
+			local c, head, s = card(o, o.Keybind and 132 or 52)
+			local glow = squircle(c, 16, "Slider", 1, { Size = UDim2.new(1, 0, 0, head), ZIndex = 0 })
+			local b = hit(c, head, s)
+			local swatch = create("TextButton", {
+				AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0, head / 2),
+				Size = UDim2.fromOffset(30, 30), AutoButtonColor = false, Text = "",
+			}, c)
+			corner(swatch, 9)
+			outline(swatch, 9, 0.6)
+
+			local pop = popup(swatch, o.Title, 250, level, edge)
+			local line = create("Frame", { Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, LayoutOrder = 2 }, pop.holder)
+			local holder = squircle(line, 8, "White", 0.92, { Position = UDim2.fromOffset(6, 2), Size = UDim2.new(1, -12, 0, 30) })
+			local box = makeHexBox(holder)
+
+			local api = {}
+			local picker = makePicker(pop, swatch, box, o.Color or o.Value or WHITE, function(value)
+				call(o.ColorChanged, value, state)
+			end)
+
+			function api:Set(v)
+				if state ~= (v == true) then
+					activeCount += v and 1 or -1
+				end
+				state = v == true
+				tween(glow, { BackgroundTransparency = state and theme().Glow or 1 }, 0.35)
+				call(o.Callback, state, picker.get())
+			end
+			function api:Get()
+				return state
+			end
+			function api:SetColor(value)
+				picker.set(value)
+			end
+			function api:GetColor()
+				return picker.get()
+			end
+			table.insert(redraws, function() glow.BackgroundTransparency = state and theme().Glow or 1 end)
+			connect(b.Activated, function()
+				playUI(state and "Off" or "On")
+				api:Set(not state)
+			end)
+			table.insert(cleanups, function() if state then api:Set(false) end end)
+
+			local function keyed(suffix, title)
+				return {
+					Flag = o.Flag == false and false or (o.Flag and (o.Flag .. suffix)) or nil,
+					Title = tostring(o.Title) .. title,
+				}
+			end
+			register(keyed(".Color", " color"), path, function() return { color = picker.get():ToHex() } end, function(v)
+				if type(v) == "table" and v.color then picker.set(hex(v.color)) end
+			end)
+			register(o, path, function() return state end, function(v)
+				if (v == true) ~= state then api:Set(v == true) end
+			end, true)
+			if o.Keybind then
+				api.Bind = makeBind(c, head, {
+					Value = o.Keybind ~= true and o.Keybind or nil, Modes = { "Toggle", "Hold" }, Mode = o.KeybindMode or "Toggle",
+					Handler = function(down, mode)
+						if mode == "Hold" then
+							api:Set(down)
+						elseif down then
+							api:Set(not state)
+						end
+					end,
+				}, 54, keyed(".Key", " key"))
+			end
+			if o.Enabled then api:Set(true) end
 			return api
 		end
 
@@ -1255,6 +1351,12 @@ function Library:CreateWindow(config)
 			return makeBind(c, head, o, 14, o)
 		end
 
+		function Target:BigModule(o)
+			local options = table.clone(o)
+			options.Big = true
+			return self:Module(options)
+		end
+
 		function Target:Module(o)
 			local state = false
 			local c, head, s = card(o, o.Keybind and 104 or 52)
@@ -1268,7 +1370,8 @@ function Library:CreateWindow(config)
 			local opened = icon(gear, "chevron-left", 18, centered(18, UDim.new(0.5, 0), UDim.new(0.5, 0)), "Text", "<")
 			opened.Visible = false
 
-			local pop = popup(gear, o.Title, 270, level, edge)
+			local pop = popup(gear, o.Title, o.Big and 330 or 270, level, edge)
+			if o.Big then pop.maxHeight = 440 end
 			pop.onToggle = function(isOpen)
 				closed.Visible, opened.Visible = not isOpen, isOpen
 			end
